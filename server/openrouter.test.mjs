@@ -45,7 +45,7 @@ test('OpenRouter: Bearer key, model, instructions and the question are sent; onl
   assert.equal(seen.init.headers['HTTP-Referer'], 'https://mybible.space/');
   assert.ok(!seen.url.includes('secret'), 'the key is never put in the address');
   const body = JSON.parse(seen.init.body);
-  assert.deepEqual(body, { model: 'openai/gpt-4o-mini', input: 'John 3:16', instructions: 'Be kind', stream: true, max_output_tokens: 2000 });
+  assert.deepEqual(body, { model: 'openai/gpt-4o-mini', input: 'John 3:16', instructions: 'Be kind', stream: true, max_output_tokens: 600 });
   assert.equal('store' in body, false, 'OpenRouter refuses store: true, so it is never sent');
 });
 

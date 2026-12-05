@@ -67,7 +67,7 @@ export function createOpenRouter({ apiKey, model = DEFAULT_OPENROUTER_MODEL, fet
           input: prompt,
           ...(system ? { instructions: system } : {}),
           stream: true,
-          max_output_tokens: 2000,
+          max_output_tokens: 600, // answers are asked to be under 70 words; this is only a safety cap
         }),
         signal: AbortSignal.timeout(90_000),
       });

@@ -51,7 +51,7 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
           <figure className="mt-5 rounded-[28px] bg-card p-6 sm:p-7">
             <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-accent">Verse of the day</p>
             <blockquote className="font-serif text-xl leading-relaxed sm:text-[1.4rem]">{verse.text}</blockquote>
-            <figcaption className="mt-4 flex items-center justify-between gap-3">
+            <figcaption className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <span className="text-sm font-semibold text-subtle">{reference}</span>
               <span className="-mr-2 flex items-center">
                 <button
@@ -106,12 +106,12 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
                 key={id}
                 href={href}
                 aria-current={tab === id ? 'page' : undefined}
-                className={`flex min-h-11 items-center justify-center gap-1.5 rounded-full text-[15px] font-medium transition-colors sm:gap-2 ${
+                className={`flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-full px-1 text-[13px] font-medium transition-colors min-[360px]:text-[14px] min-[400px]:text-[15px] sm:gap-2 ${
                   tab === id ? 'bg-tonal text-on-tonal shadow-sm' : 'text-subtle hover:bg-tonal/60'
                 }`}
               >
-                <Icon size={17} />
-                {label}
+                <Icon size={17} className="hidden shrink-0 min-[400px]:block" />
+                <span className="truncate">{label}</span>
               </a>
             ))}
           </nav>
