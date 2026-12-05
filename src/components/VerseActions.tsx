@@ -56,15 +56,24 @@ export function VerseActions({ book, chapter, verses, reference, text, refs, cur
         role="toolbar"
         aria-label="Verse actions"
       >
-        <div className="sheet-panel mx-auto max-w-xl rounded-[28px] bg-card px-4 pb-3 pt-3 shadow-[0_4px_24px_rgb(0_0_0/0.18)]">
+        <div className="sheet-panel mx-auto max-w-xl rounded-[28px] bg-card px-3 pb-2.5 pt-2.5 shadow-[0_4px_24px_rgb(0_0_0/0.18)] min-[380px]:px-4 min-[380px]:pb-3 min-[380px]:pt-3">
           <div className="mb-2 flex items-center gap-2">
-            <p className="min-w-0 flex-1 truncate text-sm font-semibold">{reference}</p>
-            <button onClick={onDone} aria-label="Clear selection" className="-mr-1 flex h-9 w-9 items-center justify-center rounded-full hover:bg-tonal">
+            <p className="min-w-0 flex-1 truncate pl-1 text-sm font-semibold">{reference}</p>
+            {ai && (
+              <button
+                onClick={() => setExplaining(true)}
+                className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-accent px-4 text-sm font-semibold text-on-accent shadow-sm transition hover:brightness-110 active:scale-[0.98]"
+              >
+                <Sparkles size={16} />
+                Ask more
+              </button>
+            )}
+            <button onClick={onDone} aria-label="Clear selection" className="-mr-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-tonal">
               <X size={18} />
             </button>
           </div>
           <div className="flex items-center gap-1">
-            <div className="flex items-center gap-1.5" role="group" aria-label="Highlight">
+            <div className="flex items-center gap-1.5 min-[380px]:gap-2" role="group" aria-label="Highlight">
               {COLORS.map((c) => (
                 <button
                   key={c.id}
@@ -74,7 +83,7 @@ export function VerseActions({ book, chapter, verses, reference, text, refs, cur
                   }}
                   aria-label={current === c.id ? `Remove ${c.label.toLowerCase()} highlight` : `Highlight ${c.label.toLowerCase()}`}
                   aria-pressed={current === c.id}
-                  className={`swatch-${c.id} flex h-8 w-8 items-center justify-center rounded-full border-2 text-[#1f1f1f] transition hover:scale-110 active:scale-90 ${
+                  className={`swatch-${c.id} flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 text-[#1f1f1f] transition hover:scale-110 active:scale-90 ${
                     current === c.id ? 'border-ink' : 'border-transparent'
                   }`}
                 >
@@ -82,24 +91,15 @@ export function VerseActions({ book, chapter, verses, reference, text, refs, cur
                 </button>
               ))}
             </div>
-            <span className="flex-1" />
-            <button onClick={() => setSharing(true)} aria-label="Share" className="flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full text-sm font-medium hover:bg-tonal sm:px-3">
+            <span className="min-w-1 flex-1" />
+            <button onClick={() => setSharing(true)} aria-label="Share" className="flex h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-full text-sm font-medium hover:bg-tonal min-[400px]:px-3">
               <Share2 size={17} />
-              <span className="hidden sm:inline">Share</span>
+              <span className="hidden min-[400px]:inline">Share</span>
             </button>
-            <button onClick={copy} aria-label={copied ? 'Copied' : 'Copy'} className="flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full text-sm font-medium hover:bg-tonal sm:px-3">
+            <button onClick={copy} aria-label={copied ? 'Copied' : 'Copy'} className="flex h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-full text-sm font-medium hover:bg-tonal min-[400px]:px-3">
               {copied ? <Check size={17} /> : <Copy size={17} />}
-              <span className="hidden sm:inline">{copied ? 'Copied' : 'Copy'}</span>
+              <span className="hidden min-[400px]:inline">{copied ? 'Copied' : 'Copy'}</span>
             </button>
-            {ai && (
-              <button
-                onClick={() => setExplaining(true)}
-                className="ml-1 flex h-10 items-center gap-1.5 rounded-full bg-accent px-3.5 text-sm font-semibold text-on-accent shadow-sm transition hover:brightness-110 active:scale-[0.98]"
-              >
-                <Sparkles size={16} />
-                Explain
-              </button>
-            )}
           </div>
         </div>
       </div>
@@ -122,7 +122,7 @@ export function VerseActions({ book, chapter, verses, reference, text, refs, cur
 
 const KINDS: { id: Exclude<ExplainKind, 'question'>; label: string }[] = [
   { id: 'meaning', label: 'Meaning' },
-  { id: 'context', label: 'Background' },
+  { id: 'context', label: 'Context' },
   { id: 'apply', label: 'Live it' },
 ];
 

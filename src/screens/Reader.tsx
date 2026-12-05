@@ -274,7 +274,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
                   className="inline-flex items-center gap-1.5 rounded-full border border-line px-4 text-sm font-medium text-accent transition hover:bg-tonal"
                 >
                   <Sparkles size={15} />
-                  Explain this chapter
+                  Ask about this chapter
                 </button>
               )}
             </div>
