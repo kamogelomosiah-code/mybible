@@ -7,6 +7,7 @@
 //   OPENROUTER_MODEL               optional OpenRouter model id; defaults to openai/gpt-4o-mini (see server/openrouter.mjs)
 //   GEMINI_API_KEY, GEMINI_MODEL   Google Gemini instead, used only when OPENROUTER_API_KEY is not set
 //   (with neither key, AI Explain uses MasterAPI's own AI)
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { createApi } from './server/api.mjs';
@@ -19,6 +20,21 @@ const env = process.env;
 const root = fileURLToPath(new URL('./dist/', import.meta.url));
 const port = Number(env.PORT) || 3000;
 const serveSite = createStatic(root);
+
+/** The Berean Standard Bible text of one chapter, from the built site (dist/bibles/BSB), for writing chapter overviews. */
+const bookCache = new Map();
+function bibleText(book, chapter) {
+  if (!/^[0-9A-Z]{3}$/.test(book)) return null;
+  if (!bookCache.has(book)) {
+    try {
+      bookCache.set(book, JSON.parse(readFileSync(new URL(`./dist/bibles/BSB/${book}.json`, import.meta.url), 'utf8')));
+    } catch {
+      return null;
+    }
+    if (bookCache.size > 12) bookCache.delete(bookCache.keys().next().value);
+  }
+  return bookCache.get(book)?.[chapter - 1] ?? null;
+}
 
 let api = null;
 if (env.MASTERAPI_URL && env.MASTERAPI_KEY) {
@@ -37,6 +53,7 @@ if (env.MASTERAPI_URL && env.MASTERAPI_KEY) {
   console.log(ai ? `[ai] AI Explain uses ${ai.name} (${ai.model}).` : '[ai] No OPENROUTER_API_KEY or GEMINI_API_KEY: AI Explain uses MasterAPI’s AI.');
   api = createApi({
     master,
+    bibleText,
     ...(ai ? { ai } : {}),
     allowedOrigins: (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
     trustProxy: Boolean(env.RENDER) || env.TRUST_PROXY === '1',

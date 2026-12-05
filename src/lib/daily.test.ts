@@ -15,6 +15,7 @@ test('greeting changes at 12:00 and 18:00', () => {
 test('greeting uses the first name when there is one', () => {
   assert.equal(greeting(new Date(2026, 0, 1, 8), 'Nadine'), 'Good morning, Nadine');
   assert.equal(greeting(new Date(2026, 0, 1, 8), '  '), 'Good morning');
+  assert.equal(greeting(new Date(2026, 0, 1, 8), 'Thandi Mokoena'), 'Good morning, Thandi');
 });
 
 test('day of year counts from 1 and handles leap years', () => {

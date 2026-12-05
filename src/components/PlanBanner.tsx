@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { dayLabel, readingLabel } from '../lib/plan.ts';
 import { activePlans } from '../lib/planApi.ts';
 import { setDayDone, usePlans } from '../lib/planProgress.ts';
-import { link, planPath, readPath } from '../lib/router.ts';
+import { link, planDayPath, planPath, readPath } from '../lib/router.ts';
 
 /**
  * Shown under a chapter that is part of today's reading in a plan the reader follows:
@@ -66,12 +66,11 @@ export function PlanBanner({ book, chapter }: { book: string; chapter: number })
             onClick={() => {
               setDayDone(plan.id, day, true);
               const nextDay = plan.days[day];
-              const first = nextDay?.[0];
               setJustDone({
                 id: plan.id,
                 title: plan.title,
                 day,
-                next: first ? { label: `Day ${day + 1}: ${dayLabel(nextDay)}`, href: link(readPath(first.book, first.chapter, first.from)) } : null,
+                next: nextDay ? { label: `Day ${day + 1}: ${plan.dayTitles?.[day] ?? dayLabel(nextDay)}`, href: link(planDayPath(plan.id, day + 1)) } : null,
               });
             }}
             className="mt-4 inline-flex h-11 items-center gap-1.5 rounded-full bg-accent px-5 font-medium text-on-accent shadow-sm hover:brightness-110"

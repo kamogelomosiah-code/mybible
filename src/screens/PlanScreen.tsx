@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, Check, Link2, Share2, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { dayHref, daysText, ProgressBar } from '../components/PlanParts.tsx';
+import { dayHref, daysText, PlanPicture, ProgressBar } from '../components/PlanParts.tsx';
 import { IconLink, TopBar } from '../components/ui.tsx';
 import { APP_NAME } from '../config.ts';
 import { STARTER_BY_ID } from '../data/plans.ts';
@@ -91,8 +91,29 @@ export function PlanScreen({ id }: { id: string }) {
           {daysText(total)}
           {plan.name ? ` · by ${plan.mine ? 'you' : plan.name}` : starter ? ` · from ${APP_NAME}` : ''}
         </p>
+        {plan.illustration && <PlanPicture name={plan.illustration} className="mb-6 aspect-[16/7] rounded-[28px]" />}
         <h1 className="text-[1.8rem] font-semibold leading-tight tracking-tight sm:text-4xl">{plan.title}</h1>
         {plan.description && <p className="mt-3 text-[15px] leading-relaxed text-subtle sm:text-base">{plan.description}</p>}
+        {plan.about && (
+          <section className="mt-6">
+            <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-accent">What it’s about</h2>
+            <p className="text-[16px] leading-relaxed">{plan.about}</p>
+          </section>
+        )}
+        {plan.helps && plan.helps.length > 0 && (
+          <section className="mt-6">
+            <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-accent">How it will help you</h2>
+            <ul className="space-y-2">
+              {plan.helps.map((h) => (
+                <li key={h} className="flex gap-3 text-[16px] leading-relaxed">
+                  <Check size={18} className="mt-1 shrink-0 text-accent" />
+                  {h}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-4 text-sm text-subtle">Each day opens with a short guide: what is happening, the key verses, and what they mean together.</p>
+          </section>
+        )}
         {shared === 'copied' && <p className="mt-3 text-sm font-medium text-accent">Link copied. Paste it anywhere to share this plan.</p>}
 
         {!progress ? (
@@ -112,10 +133,11 @@ export function PlanScreen({ id }: { id: string }) {
             {today && (
               <div className="mt-5">
                 <p className="text-xs font-semibold uppercase tracking-widest text-accent">Today · Day {today}</p>
-                <p className="mt-1 font-serif text-xl">{dayLabel(plan.days[today - 1])}</p>
+                <p className="mt-1 font-serif text-xl">{plan.dayTitles?.[today - 1] ?? dayLabel(plan.days[today - 1])}</p>
+                {plan.dayTitles?.[today - 1] && <p className="mt-0.5 text-sm text-subtle">{dayLabel(plan.days[today - 1])}</p>}
                 <div className="mt-4 grid grid-cols-2 gap-2 sm:flex">
                   <a href={dayHref(plan, today)} className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-accent px-5 font-medium text-on-accent shadow-sm hover:brightness-110">
-                    Read now <ArrowRight size={16} />
+                    Open day {today} <ArrowRight size={16} />
                   </a>
                   <button onClick={() => setDayDone(id, today, true)} className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-tonal px-5 font-medium text-on-tonal hover:brightness-95">
                     <Check size={17} /> Mark as read
@@ -144,9 +166,13 @@ export function PlanScreen({ id }: { id: string }) {
                   {isDone && <Check size={16} strokeWidth={3} />}
                 </button>
                 <a href={dayHref(plan, n)} className="min-w-0 flex-1 py-1">
-                  <span className="block text-xs font-medium text-muted">Day {n}</span>
-                  <span className={`block truncate ${isDone ? 'text-subtle' : ''}`}>{dayLabel(day)}</span>
+                  <span className="block truncate text-xs font-medium text-muted">
+                    Day {n}
+                    {plan.dayTitles?.[i] ? ` · ${dayLabel(day)}` : ''}
+                  </span>
+                  <span className={`block truncate ${isDone ? 'text-subtle' : ''}`}>{plan.dayTitles?.[i] ?? dayLabel(day)}</span>
                 </a>
+                <ArrowRight size={16} className="shrink-0 text-muted" aria-hidden />
               </li>
             );
           })}

@@ -23,6 +23,10 @@ test('every starter plan is valid and has a unique id', () => {
   const ids = STARTER_PLANS.map((p) => p.id);
   assert.equal(new Set(ids).size, ids.length);
   for (const p of STARTER_PLANS) assert.deepEqual(cleanDays(p.days), p.days, p.id);
+  for (const p of STARTER_PLANS) {
+    assert.ok(p.about && p.helps?.length && p.illustration, `${p.id} has an intro and a picture`);
+    if (p.dayTitles) assert.equal(p.dayTitles.length, p.days.length, `${p.id} has a title for every day`);
+  }
   const year = STARTER_PLANS.find((p) => p.id === 'bible-in-a-year')!;
   assert.equal(year.days.length, 365);
   assert.equal(year.days.flat().length, 1189);
@@ -34,4 +38,9 @@ test('bad plans are refused', () => {
   assert.equal(cleanDays([[{ book: 'JUD', chapter: 2 }]]), null);
   assert.equal(cleanDays([[{ book: 'JHN', chapter: 3, from: 16, to: 2 }]]), null);
   assert.deepEqual(cleanDays([[{ book: 'JHN', chapter: 3, from: 16, extra: 1 }]]), [[{ book: 'JHN', chapter: 3, from: 16 }]]);
+});
+
+test('every starter plan has its picture', async () => {
+  const { existsSync } = await import('node:fs');
+  for (const p of STARTER_PLANS) assert.ok(existsSync(new URL(`../../public/illustrations/${p.illustration}.svg`, import.meta.url)), p.illustration);
 });

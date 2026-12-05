@@ -1,4 +1,5 @@
-// The community feed: verses readers shared, with what they took from them. Reading is open to everyone; posting needs an account.
+// The community feed: verses and chapters readers shared, with what they meant to them. Reading and liking are open to
+// everyone; posting needs an account with a real name.
 import { useEffect, useState } from 'react';
 import { serverInfo } from '../cloud/api.ts';
 import { API_URL } from '../config.ts';
@@ -10,14 +11,19 @@ export interface Post {
   name: string;
   book: string;
   chapter: number;
+  /** The verses shared; empty when the post is about the whole chapter. */
   verses: number[];
   translation: string;
+  /** The words of the verses (empty for a chapter). */
   text: string;
   note: string;
   /** The look the sharer picked (same as the verse image themes). */
   style?: VerseStyle;
   createdAt: number;
   mine: boolean;
+  likes: number;
+  /** Whether this reader liked it. */
+  liked: boolean;
 }
 
 export interface NewPost {
@@ -32,8 +38,10 @@ export interface NewPost {
   style?: VerseStyle;
 }
 
-export const listPosts = (page = 1) => call<{ posts: Post[]; more: boolean }>('GET', `/api/posts?page=${page}`);
-export const createPost = (post: NewPost) => call<{ post: Post }>('POST', '/api/posts', post).then((r) => r.post);
+export const listPosts = (page = 1) => call<{ posts: Post[]; more: boolean }>('GET', `/api/posts?page=${page}`, undefined, true);
+export const getPost = (id: string) => call<{ post: Post }>('GET', `/api/posts/${encodeURIComponent(id)}`, undefined, true).then((r) => r.post);
+export const createPost = (post: NewPost) => call<{ post: Post }>('POST', '/api/posts', post, true).then((r) => r.post);
+export const likePost = (id: string, liked: boolean) => call<{ likes: number; liked: boolean }>('POST', `/api/posts/${encodeURIComponent(id)}/like`, { liked }, true);
 export const deletePost = (id: string) => call<{ ok: true }>('DELETE', `/api/posts/${encodeURIComponent(id)}`);
 
 /** Lets the feed know a post was added or removed elsewhere in the app. */

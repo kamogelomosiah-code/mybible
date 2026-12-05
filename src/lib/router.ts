@@ -5,6 +5,8 @@ import { TRANSLATION_BY_ID } from '../data/translations.ts';
 export type Route =
   | { name: 'home'; tab?: 'community' | 'plans' }
   | { name: 'plan'; id: string }
+  | { name: 'planDay'; id: string; day: number }
+  | { name: 'post'; id: string }
   | { name: 'newPlan' }
   | { name: 'signin' }
   | { name: 'signup' }
@@ -21,10 +23,17 @@ export function parseRoute(hash: string): Route {
   const parts = path.split('/').filter(Boolean);
   const [a, b, c, d] = parts;
   if (!a) return HOME;
-  if (a === 'community') return { name: 'home', tab: 'community' };
+  if (a === 'community') {
+    if (b && /^[A-Za-z0-9_-]{1,64}$/.test(b)) return { name: 'post', id: b };
+    return { name: 'home', tab: 'community' };
+  }
   if (a === 'plans') {
     if (b === 'new') return { name: 'newPlan' };
-    if (b && /^[A-Za-z0-9_-]{1,64}$/.test(b)) return { name: 'plan', id: b };
+    if (b && /^[A-Za-z0-9_-]{1,64}$/.test(b)) {
+      const day = Math.floor(Number(d));
+      if (c === 'day' && day >= 1 && day <= 400) return { name: 'planDay', id: b, day };
+      return { name: 'plan', id: b };
+    }
     return { name: 'home', tab: 'plans' };
   }
   if (a === 'signin') return { name: 'signin' };
@@ -43,6 +52,8 @@ export function parseRoute(hash: string): Route {
 }
 
 export const planPath = (id: string) => `/plans/${id}`;
+export const planDayPath = (id: string, day: number) => `/plans/${id}/day/${day}`;
+export const postPath = (id: string) => `/community/${id}`;
 
 export function readPath(book: string, chapter: number, verse?: number): string {
   return `/read/${book}/${chapter}${verse && verse > 1 ? `/${verse}` : ''}`;

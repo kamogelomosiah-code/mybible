@@ -1,6 +1,7 @@
 // Calls to this site's own API (/api/...), with the signed-in reader's token when there is one.
 import { TOKEN_KEY } from '../cloud/api.ts';
 import { API_URL } from '../config.ts';
+import { readerId } from './readerId.ts';
 
 export class ApiError extends Error {
   constructor(
@@ -12,13 +13,18 @@ export class ApiError extends Error {
   }
 }
 
-export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** `asReader` sends this browser's random id (for likes), which only the community needs. */
+export async function call<T>(method: string, path: string, body?: unknown, asReader = false): Promise<T> {
   const token = localStorage.getItem(TOKEN_KEY);
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
       method,
-      headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      headers: {
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(asReader ? { 'X-Reader-Id': readerId() } : {}),
+      },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {

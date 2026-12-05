@@ -15,7 +15,8 @@ before(async () => {
   const kvUrl = await listen(kvServer);
   clock = Date.now();
   const master = createMasterApi({ url: kvUrl, key: 'k', resetPath: '/auth/reset-password' });
-  const api = createApi({ master, allowedOrigins: ['https://pages.example.org'], ipLimit: 1000, now: () => clock, log: { warn() {}, error() {} } });
+  const bibleText = (b, c) => (b === 'PSA' && c === 23 ? ['The LORD is my shepherd; I shall not want.', 'He makes me lie down in green pastures.'] : null);
+  const api = createApi({ master, bibleText, allowedOrigins: ['https://pages.example.org'], ipLimit: 1000, now: () => clock, log: { warn() {}, error() {} } });
   site = createServer(async (req, res) => {
     if (!(await api(req, res))) res.writeHead(404).end();
   });
@@ -45,7 +46,7 @@ const signUp = async (email = fresh(), password = 'correct horse') => {
   return { email, password, token: r.body.token, uid: r.body.user.uid };
 };
 test('health says accounts are on and whether password reset works', async () => {
-  assert.deepEqual((await call('GET', '/api/health')).body, { ok: true, accounts: true, email: true, ai: true, community: true, plans: true });
+  assert.deepEqual((await call('GET', '/api/health')).body, { ok: true, accounts: true, email: true, ai: true, community: true, plans: true, guides: true, presence: true, likes: true });
 });
 
 test('sign up returns a session; the password itself is never stored by this app', async () => {
@@ -208,12 +209,12 @@ test('AI: answers the reader’s own question', async () => {
 test('community: anyone reads, signed-in readers post with their first name, and only they can remove it', async () => {
   const a = await signUp();
   const b = await signUp();
-  await call('PUT', '/api/profile', { name: 'Thandi' }, { token: a.token });
+  await call('PUT', '/api/profile', { name: 'Thandi Mokoena' }, { token: a.token });
   const post = { book: 'JHN', chapter: 3, verses: [17, 16], translation: 'BSB', text: 'For God so loved the world…', note: 'God’s love is for everyone.' };
   assert.equal((await call('POST', '/api/posts', post)).status, 401);
   const made = await call('POST', '/api/posts', post, { token: a.token });
   assert.equal(made.status, 200, JSON.stringify(made.body));
-  assert.equal(made.body.post.name, 'Thandi');
+  assert.equal(made.body.post.name, 'Thandi M.', 'others see the first name and last initial');
   assert.deepEqual(made.body.post.verses, [16, 17]);
   const feed = await call('GET', '/api/posts');
   const mine = feed.body.posts.find((p) => p.id === made.body.post.id);
@@ -234,24 +235,24 @@ test('community: sharing needs a name (typed now or on the profile), and keeps t
   const post = { book: 'PSA', chapter: 23, verses: [1], translation: 'BSB', text: 'The LORD is my shepherd; I shall not want.', note: '' };
   const noName = await call('POST', '/api/posts', post, { token: a.token });
   assert.equal(noName.status, 400);
-  assert.equal(noName.body.error.code, 'share/no-name');
-  const made = await call('POST', '/api/posts', { ...post, name: '  Lerato ', style: 'night' }, { token: a.token });
+  assert.equal(noName.body.error.code, 'share/bad-name');
+  const made = await call('POST', '/api/posts', { ...post, name: '  Lerato  Dlamini ', style: 'night' }, { token: a.token });
   assert.equal(made.status, 200, JSON.stringify(made.body));
-  assert.equal(made.body.post.name, 'Lerato');
+  assert.equal(made.body.post.name, 'Lerato D.');
   assert.equal(made.body.post.style, 'night');
-  const odd = await call('POST', '/api/posts', { ...post, name: 'Lerato', style: 'neon' }, { token: a.token });
+  const odd = await call('POST', '/api/posts', { ...post, name: 'Lerato Dlamini', style: 'neon' }, { token: a.token });
   assert.equal(odd.body.post.style, undefined, 'unknown looks are dropped');
 });
 
 test('plans: anyone reads shared plans; signed-in readers share their own; only they can remove them', async () => {
   const a = await signUp();
   const b = await signUp();
-  const plan = { title: 'Hope in the Psalms', description: 'Three psalms', name: 'Sipho', days: [[{ book: 'PSA', chapter: 23 }], [{ book: 'PSA', chapter: 46 }, { book: 'PSA', chapter: 121, from: 1, to: 4, extra: 'x' }], [{ book: 'MAT', chapter: 5, from: 3 }]] };
+  const plan = { title: 'Hope in the Psalms', description: 'Three psalms', name: 'Sipho Ndlovu', days: [[{ book: 'PSA', chapter: 23 }], [{ book: 'PSA', chapter: 46 }, { book: 'PSA', chapter: 121, from: 1, to: 4, extra: 'x' }], [{ book: 'MAT', chapter: 5, from: 3 }]] };
   assert.equal((await call('POST', '/api/plans', plan)).status, 401);
   const made = await call('POST', '/api/plans', plan, { token: a.token });
   assert.equal(made.status, 200, JSON.stringify(made.body));
   const id = made.body.plan.id;
-  assert.equal(made.body.plan.name, 'Sipho');
+  assert.equal(made.body.plan.name, 'Sipho N.');
   assert.equal(made.body.plan.dayCount, 3);
   assert.deepEqual(made.body.plan.days[1][1], { book: 'PSA', chapter: 121, from: 1, to: 4 });
   const list = await call('GET', '/api/plans');
@@ -279,7 +280,7 @@ test('plans: anyone reads shared plans; signed-in readers share their own; only 
   ];
   for (const bad of bads) assert.equal((await call('POST', '/api/plans', bad, { token: b.token })).status, 400, JSON.stringify(bad).slice(0, 120));
   const unnamed = await call('POST', '/api/plans', { ...plan, name: '' }, { token: b.token });
-  assert.equal(unnamed.body.error.code, 'share/no-name');
+  assert.equal(unnamed.body.error.code, 'share/bad-name');
 });
 
 test('profile: plan progress is saved and checked', async () => {
@@ -298,4 +299,63 @@ test('profile: plan progress is saved and checked', async () => {
   ]) {
     assert.equal((await call('PUT', '/api/profile', bad, { token: a.token })).status, 400, JSON.stringify(bad).slice(0, 80));
   }
+});
+
+test('community: fake names and vulgar words are refused; a thought about a whole chapter is allowed', async () => {
+  const a = await signUp();
+  const post = { book: 'PSA', chapter: 23, verses: [1], translation: 'BSB', text: 'The LORD is my shepherd.', note: '' };
+  for (const name of ['Thandi', 'Admin Team', 'Sipho99 Dlamini', 'Fuck You']) {
+    const r = await call('POST', '/api/posts', { ...post, name }, { token: a.token });
+    assert.equal(r.body.error?.code, 'share/bad-name', name);
+  }
+  const rude = await call('POST', '/api/posts', { ...post, name: 'Thandi Mokoena', note: 'this is sh1t' }, { token: a.token });
+  assert.equal(rude.body.error.code, 'share/not-allowed');
+  const emptyChapter = await call('POST', '/api/posts', { book: 'PSA', chapter: 23, verses: [], translation: 'BSB', name: 'Thandi Mokoena', note: '' }, { token: a.token });
+  assert.equal(emptyChapter.status, 400);
+  const chapter = await call('POST', '/api/posts', { book: 'PSA', chapter: 23, verses: [], translation: 'BSB', name: 'Thandi Mokoena', note: 'God leads me even in dark valleys.' }, { token: a.token });
+  assert.equal(chapter.status, 200, JSON.stringify(chapter.body));
+  assert.deepEqual(chapter.body.post.verses, []);
+  assert.equal(chapter.body.post.text, '');
+  const one = await call('GET', `/api/posts/${chapter.body.post.id}`);
+  assert.equal(one.body.post.note, 'God leads me even in dark valleys.');
+  assert.equal((await call('GET', '/api/posts/nope')).status, 404);
+});
+
+test('community: anyone can like a post once (by account or reader id), and unlike it', async () => {
+  const a = await signUp();
+  const made = await call('POST', '/api/posts', { book: 'JHN', chapter: 3, verses: [16], translation: 'BSB', text: 'For God so loved the world', note: '', name: 'Thandi Mokoena' }, { token: a.token });
+  const id = made.body.post.id;
+  assert.equal(made.body.post.likes, 0);
+  const reader = { headers: { 'x-reader-id': 'reader-aaaaaaaaaaaaaaaa' } };
+  assert.equal((await call('POST', `/api/posts/${id}/like`, { liked: true })).status, 400, 'someone with no reader id');
+  assert.deepEqual((await call('POST', `/api/posts/${id}/like`, { liked: true }, reader)).body, { likes: 1, liked: true });
+  assert.deepEqual((await call('POST', `/api/posts/${id}/like`, { liked: true }, reader)).body, { likes: 1, liked: true }, 'liking twice counts once');
+  assert.deepEqual((await call('POST', `/api/posts/${id}/like`, { liked: true }, { token: a.token })).body, { likes: 2, liked: true });
+  const feed = await call('GET', '/api/posts', null, reader);
+  const p = feed.body.posts.find((x) => x.id === id);
+  assert.equal(p.likes, 2);
+  assert.equal(p.liked, true);
+  assert.deepEqual((await call('POST', `/api/posts/${id}/like`, { liked: false }, reader)).body, { likes: 1, liked: false });
+  assert.equal((await call('POST', '/api/posts/nope/like', { liked: true }, reader)).status, 404);
+});
+
+test('chapter guides: written by the AI once and served to everyone after; unknown chapters are 404', async () => {
+  const r = await call('GET', '/api/guide?book=PSA&chapter=23');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.ok(r.body.guide.summary);
+  assert.equal(r.body.guide.book, 'PSA');
+  assert.match(r.headers.get('cache-control'), /max-age/);
+  const again = await call('GET', '/api/guide?book=PSA&chapter=23');
+  assert.equal(again.body.guide.createdAt, r.body.guide.createdAt);
+  assert.equal((await call('GET', '/api/guide?book=PSA&chapter=200')).status, 404);
+  assert.equal((await call('GET', '/api/guide?book=XYZ&chapter=1')).status, 404);
+});
+
+test('presence: counts readers of the same book', async () => {
+  const beat = (id, book) => call('POST', '/api/presence', { id, book });
+  assert.equal((await beat('reader-one-aaaaaaaaaaaa', 'EXO')).body.count, 1);
+  assert.equal((await beat('reader-two-aaaaaaaaaaaa', 'EXO')).body.count, 2);
+  assert.equal((await beat('reader-two-aaaaaaaaaaaa', null)).body.count, 0);
+  assert.equal((await beat('reader-one-aaaaaaaaaaaa', 'EXO')).body.count, 1);
+  assert.equal((await beat('short', 'EXO')).status, 400);
 });
