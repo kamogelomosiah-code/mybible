@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft, ChevronRight, Home, Sparkles } from 'lucide-react';
+import { BookOpenCheck, ChevronDown, ChevronLeft, ChevronRight, Home } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PlanBanner } from '../components/PlanBanner.tsx';
 import { TranslationChip } from '../components/TranslationPicker.tsx';
@@ -66,6 +66,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
   const current = state.key === key ? state : { key };
   const verses = current.text?.[chapter - 1];
   const chapters = current.counts?.[book] ?? current.text?.length ?? 0;
+  const chapterText = useMemo(() => verses?.filter(Boolean).join(' ') ?? '', [verses]);
 
   // The description search results show: the start of the chapter.
   useEffect(() => {
@@ -273,7 +274,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
                   onClick={() => setExplainChapter(true)}
                   className="inline-flex items-center gap-1.5 rounded-full border border-line px-4 text-sm font-medium text-accent transition hover:bg-tonal"
                 >
-                  <Sparkles size={15} />
+                  <BookOpenCheck size={15} />
                   Ask about this chapter
                 </button>
               )}
@@ -317,10 +318,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
       {explainChapter && verses && (
         <ExplainSheet
           reference={`${refName(book)} ${chapter}`}
-          text={(() => {
-            const all = verses.filter(Boolean).join(' ');
-            return all.length > 3800 ? `${all.slice(0, 3800)}…` : all;
-          })()}
+          text={chapterText}
           translation={translation.id}
           onClose={() => setExplainChapter(false)}
         />
@@ -333,6 +331,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
           verses={chosen.nums}
           reference={chosen.reference}
           text={chosen.text}
+          context={chapterText}
           refs={chosen.refs}
           current={chosen.current}
           translation={translation.id}

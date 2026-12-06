@@ -1,7 +1,7 @@
 // A plain, minimal picture of a verse: soft background, the words in Lora, the reference underneath.
 // Drawn on a canvas in the browser (no AI), so the words are always exactly the Bible text.
 
-export type VerseStyle = 'paper' | 'sand' | 'sage' | 'sky' | 'night';
+export type VerseStyle = 'paper' | 'sand' | 'sage' | 'sky' | 'night' | 'lavender' | 'rose' | 'ocean' | 'mint' | 'sunset';
 export type ImageFormat = 'square' | 'story';
 
 export interface StyleDef {
@@ -19,6 +19,11 @@ export const VERSE_STYLES: StyleDef[] = [
   { id: 'sage', label: 'Sage', bg: '#e4e9e0', ink: '#1f2a1f', accent: '#55704f', muted: '#66745f' },
   { id: 'sky', label: 'Sky', bg: '#e3eaf1', ink: '#1b2633', accent: '#4c6a8a', muted: '#637487' },
   { id: 'night', label: 'Night', bg: '#161616', ink: '#ededed', accent: '#c9a877', muted: '#9a958d' },
+  { id: 'lavender', label: 'Lavender', bg: '#eee8ff', ink: '#211a33', accent: '#57428a', muted: '#5a5367' },
+  { id: 'rose', label: 'Rose', bg: '#fce4ec', ink: '#35151f', accent: '#87354b', muted: '#62404a' },
+  { id: 'ocean', label: 'Ocean', bg: '#dff3f5', ink: '#102b30', accent: '#13616d', muted: '#3e5b5f' },
+  { id: 'mint', label: 'Mint', bg: '#e3f2e6', ink: '#183021', accent: '#2f6842', muted: '#3d5b47' },
+  { id: 'sunset', label: 'Sunset', bg: '#fff0dc', ink: '#3a2412', accent: '#8a4c17', muted: '#654a31' },
 ];
 export const STYLE_BY_ID = Object.fromEntries(VERSE_STYLES.map((s) => [s.id, s])) as Record<VerseStyle, StyleDef>;
 export const isVerseStyle = (v: unknown): v is VerseStyle => typeof v === 'string' && Object.hasOwn(STYLE_BY_ID, v);

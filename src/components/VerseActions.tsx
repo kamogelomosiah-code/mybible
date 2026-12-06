@@ -1,6 +1,6 @@
-import { Check, Copy, SendHorizontal, Share2, Sparkles, X } from 'lucide-react';
+import { BookOpenCheck, Check, Copy, Languages, SendHorizontal, Share2, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { TRANSLATION_BY_ID } from '../data/translations.ts';
+import { LANGUAGES, TRANSLATION_BY_ID } from '../data/translations.ts';
 import { explain, type ExplainKind } from '../lib/ai.ts';
 import { plainText } from '../lib/richText.ts';
 import { setHighlight } from '../lib/highlights.ts';
@@ -22,6 +22,7 @@ interface Props {
   verses: number[];
   reference: string;
   text: string;
+  context?: string;
   refs: string[];
   /** The colour all chosen verses share, if any. */
   current: HighlightColor | null;
@@ -32,8 +33,9 @@ interface Props {
 }
 
 /** The bar that appears when verses are tapped: highlight colours, copy, and "Explain" (AI). */
-export function VerseActions({ book, chapter, verses, reference, text, refs, current, translation, ai, onDone }: Props) {
+export function VerseActions({ book, chapter, verses, reference, text, context, refs, current, translation, ai, onDone }: Props) {
   const [explaining, setExplaining] = useState(false);
+  const [translate, setTranslate] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [copied, setCopied] = useState(false);
   const abbr = TRANSLATION_BY_ID[translation]?.abbr ?? translation;
@@ -52,7 +54,7 @@ export function VerseActions({ book, chapter, verses, reference, text, refs, cur
     <>
       {/* Hidden while a sheet is open, so it doesn't peek out from under it. */}
       <div
-        className={`fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${sharing || explaining ? 'invisible' : ''}`}
+        className={`fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${sharing || explaining || translate ? 'invisible' : ''}`}
         role="toolbar"
         aria-label="Verse actions"
       >
@@ -64,8 +66,8 @@ export function VerseActions({ book, chapter, verses, reference, text, refs, cur
                 onClick={() => setExplaining(true)}
                 className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-accent px-4 text-sm font-semibold text-on-accent shadow-sm transition hover:brightness-110 active:scale-[0.98]"
               >
-                <Sparkles size={16} />
-                Ask more
+                <BookOpenCheck size={16} />
+                Explain
               </button>
             )}
             <button onClick={onDone} aria-label="Clear selection" className="-mr-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-tonal">
@@ -96,6 +98,12 @@ export function VerseActions({ book, chapter, verses, reference, text, refs, cur
               <Share2 size={17} />
               <span className="hidden min-[400px]:inline">Share</span>
             </button>
+            {ai && (
+              <button onClick={() => setTranslate(true)} aria-label="Translate selected verses" className="flex h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-full text-sm font-medium hover:bg-tonal min-[400px]:px-3">
+                <Languages size={17} />
+                <span className="hidden min-[400px]:inline">Translate</span>
+              </button>
+            )}
             <button onClick={copy} aria-label={copied ? 'Copied' : 'Copy'} className="flex h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-full text-sm font-medium hover:bg-tonal min-[400px]:px-3">
               {copied ? <Check size={17} /> : <Copy size={17} />}
               <span className="hidden min-[400px]:inline">{copied ? 'Copied' : 'Copy'}</span>
@@ -115,7 +123,8 @@ export function VerseActions({ book, chapter, verses, reference, text, refs, cur
           onPosted={onDone}
         />
       )}
-      {explaining && <ExplainSheet reference={reference} text={text} translation={translation} onClose={() => setExplaining(false)} />}
+      {explaining && <ExplainSheet reference={reference} text={text} context={context} translation={translation} onClose={() => setExplaining(false)} />}
+      {translate && <ExplainSheet reference={reference} text={text} translation={translation} initialKind="translate" onClose={() => setTranslate(false)} />}
     </>
   );
 }
@@ -124,14 +133,31 @@ const KINDS: { id: Exclude<ExplainKind, 'question'>; label: string }[] = [
   { id: 'meaning', label: 'Meaning' },
   { id: 'context', label: 'Context' },
   { id: 'apply', label: 'Live it' },
+  { id: 'translate', label: 'Translate' },
 ];
 
 /** Questions offered once an answer is in, so going deeper is one tap. */
 const FOLLOW_UPS = ['Why does this matter?', 'What does this show about God?', 'How does this point to Jesus?', 'What did it mean to the first readers?'];
 
-export function ExplainSheet({ reference, text, translation, onClose }: { reference: string; text: string; translation: string; onClose: () => void }) {
+export function ExplainSheet({
+  reference,
+  text,
+  context,
+  translation,
+  initialKind = 'meaning',
+  onClose,
+}: {
+  reference: string;
+  text: string;
+  context?: string;
+  translation: string;
+  initialKind?: ExplainKind;
+  onClose: () => void;
+}) {
   const t = TRANSLATION_BY_ID[translation];
-  const [kind, setKind] = useState<ExplainKind>('meaning');
+  const [kind, setKind] = useState<ExplainKind>(initialKind);
+  const defaultLanguage = typeof navigator === 'undefined' ? 'English' : LANGUAGES.find((g) => g.translations.some((v) => v.lang.split('-')[0] === navigator.language.split('-')[0]))?.english ?? 'English';
+  const [targetLanguage, setTargetLanguage] = useState(defaultLanguage);
   const [question, setQuestion] = useState('');
   const [asked, setAsked] = useState('');
   const [answer, setAnswer] = useState('');
@@ -144,7 +170,7 @@ export function ExplainSheet({ reference, text, translation, onClose }: { refere
   const top = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const key = `${kind}|${asked}`;
+    const key = `${kind}|${asked}|${targetLanguage}`;
     setCopied(false);
     const hit = cache.current.get(key);
     if (hit) {
@@ -156,7 +182,15 @@ export function ExplainSheet({ reference, text, translation, onClose }: { refere
     setAnswer('');
     setError('');
     setState('loading');
-    explain({ kind, reference, text, translation: t?.name ?? translation, question: kind === 'question' ? asked : undefined }, setAnswer, ctrl.signal).then(
+    explain({
+      kind,
+      reference,
+      text,
+      ...(context ? { context } : {}),
+      translation: t?.name ?? translation,
+      ...(kind === 'question' ? { question: asked } : {}),
+      ...(kind === 'translate' ? { targetLanguage } : {}),
+    }, setAnswer, ctrl.signal).then(
       (full) => {
         cache.current.set(key, full);
         setState('done');
@@ -168,7 +202,7 @@ export function ExplainSheet({ reference, text, translation, onClose }: { refere
       },
     );
     return () => ctrl.abort();
-  }, [kind, asked, reference, text, translation, t, run]);
+  }, [kind, asked, reference, text, context, translation, t, targetLanguage, run]);
 
   const askQuestion = (q: string) => {
     if (!q.trim()) return;
@@ -197,13 +231,13 @@ export function ExplainSheet({ reference, text, translation, onClose }: { refere
     <Sheet
       title={
         <span className="flex min-w-0 items-center gap-2">
-          <Sparkles size={18} className="shrink-0 text-accent" />
+          <BookOpenCheck size={18} className="shrink-0 text-accent" />
           <span className="truncate">{reference}</span>
           {t && <span className="shrink-0 text-sm font-medium text-muted">{t.abbr}</span>}
         </span>
       }
       onClose={onClose}
-      footer={
+      footer={kind === 'translate' ? undefined : (
         <form onSubmit={submit} className="flex items-center gap-2">
           <input
             value={question}
@@ -223,7 +257,7 @@ export function ExplainSheet({ reference, text, translation, onClose }: { refere
             <SendHorizontal size={19} />
           </button>
         </form>
-      }
+      )}
     >
       <div ref={top} className="scroll-mt-4" />
       <button
@@ -249,6 +283,21 @@ export function ExplainSheet({ reference, text, translation, onClose }: { refere
           </button>
         )}
       </div>
+
+      {kind === 'translate' && (
+        <label className="mb-4 block">
+          <span className="mb-1.5 block text-sm font-medium">Translate to</span>
+          <select
+            value={targetLanguage}
+            onChange={(e) => setTargetLanguage(e.target.value)}
+            className="h-12 w-full rounded-2xl border border-line bg-page px-4 text-base outline-none focus:border-accent"
+          >
+            {LANGUAGES.map((g) => (
+              <option key={g.english} value={g.english}>{g.language} · {g.english}</option>
+            ))}
+          </select>
+        </label>
+      )}
 
       {kind === 'question' && (
         <p className="mb-4 ml-auto w-fit max-w-[85%] rounded-3xl rounded-br-md bg-tonal px-4 py-2.5 text-[15px] text-on-tonal">{asked}</p>
@@ -279,24 +328,28 @@ export function ExplainSheet({ reference, text, translation, onClose }: { refere
       {state === 'done' && (
         <>
           <div className="mt-4 flex items-center gap-3">
-            <p className="min-w-0 flex-1 text-xs text-muted">Written by AI. It can make mistakes, so read it alongside the passage.</p>
+            <p className="min-w-0 flex-1 text-xs text-muted">
+              {kind === 'translate' ? 'Translated by AI. Check the original passage for meaning.' : 'Written by AI. It can make mistakes, so read it alongside the passage.'}
+            </p>
             <button onClick={copy} className="flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-accent hover:bg-tonal">
               {copied ? <Check size={16} /> : <Copy size={16} />}
               {copied ? 'Copied' : 'Copy'}
             </button>
           </div>
-          <div className="mt-5">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted">Go deeper</p>
-            <div className="flex flex-wrap gap-2">
-              {FOLLOW_UPS.filter((q) => q !== asked)
-                .slice(0, 3)
-                .map((q) => (
-                  <button key={q} onClick={() => askQuestion(q)} className="rounded-2xl border border-line px-3.5 py-2 text-left text-sm transition-colors hover:bg-card">
-                    {q}
-                  </button>
-                ))}
+          {kind !== 'translate' && (
+            <div className="mt-5">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted">Go deeper</p>
+              <div className="flex flex-wrap gap-2">
+                {FOLLOW_UPS.filter((q) => q !== asked)
+                  .slice(0, 3)
+                  .map((q) => (
+                    <button key={q} onClick={() => askQuestion(q)} className="rounded-2xl border border-line px-3.5 py-2 text-left text-sm transition-colors hover:bg-card">
+                      {q}
+                    </button>
+                  ))}
+              </div>
             </div>
-          </div>
+          )}
         </>
       )}
     </Sheet>
