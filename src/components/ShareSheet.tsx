@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { APP_NAME } from '../config.ts';
 import { TRANSLATION_BY_ID } from '../data/translations.ts';
 import { createPost, feedChanged, useCommunityAvailable } from '../lib/community.ts';
-import { link, readPath } from '../lib/router.ts';
+import { link, postPath, readPath } from '../lib/router.ts';
 import { FORMATS, imageFileName, renderVerseImage, STYLE_BY_ID, VERSE_STYLES, type ImageFormat, type VerseStyle } from '../lib/verseImage.ts';
 import { ShareAs } from './ShareAs.tsx';
 import { Sheet } from './Sheet.tsx';
@@ -60,7 +60,7 @@ export function ShareSheet({ book, chapter, verses, reference, text, translation
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [saved, setSaved] = useState(false);
   const image = useVerseImage({ text, reference, translation: abbr, style, format, label, footer: APP_NAME, dir: t?.dir, lang: t?.lang });
@@ -97,9 +97,9 @@ export function ShareSheet({ book, chapter, verses, reference, text, translation
     setBusy(true);
     setError('');
     try {
-      await createPost({ book, chapter, verses, translation, text, note: note.trim(), name, style });
+      const p = await createPost({ book, chapter, verses, translation, text, note: note.trim(), name, style });
       feedChanged();
-      setDone(true);
+      setDone(p.id);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -193,9 +193,9 @@ export function ShareSheet({ book, chapter, verses, reference, text, translation
               <p className="flex items-center gap-2 font-semibold">
                 <Check size={18} /> Shared with the community
               </p>
-              <p className="mt-1 text-sm opacity-90">It’s on the home page under Community.</p>
+              <p className="mt-1 text-sm opacity-90">Others can read it, like it and share it.</p>
               <div className="mt-3 flex gap-2">
-                <a href={link('/community')} onClick={onClose} className="h-10 rounded-full bg-accent px-4 text-sm font-semibold leading-10 text-on-accent">
+                <a href={link(postPath(done))} onClick={onClose} className="h-10 rounded-full bg-accent px-4 text-sm font-semibold leading-10 text-on-accent">
                   See it
                 </a>
                 <button onClick={onPosted} className="h-10 rounded-full px-4 text-sm font-medium hover:bg-page/40">
@@ -206,7 +206,7 @@ export function ShareSheet({ book, chapter, verses, reference, text, translation
           ) : (
             <>
               <label className="mb-1.5 block text-sm font-medium" htmlFor="share-note">
-                What does this say to you? <span className="font-normal text-muted">(optional)</span>
+                What does this mean to you? <span className="font-normal text-muted">(optional)</span>
               </label>
               <textarea
                 id="share-note"

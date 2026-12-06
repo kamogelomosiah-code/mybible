@@ -1,6 +1,7 @@
 import { ArrowLeft } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { IconLink, LinkButton, SecondaryButton, TopBar } from '../components/ui.tsx';
+import { setChapterIntro, useChapterIntro } from '../lib/chapterIntro.ts';
 import { usePrefs, updatePrefs } from '../lib/prefs.ts';
 import type { TextSize, Theme } from '../lib/types.ts';
 import { useAccount } from '../state/account.tsx';
@@ -36,6 +37,7 @@ function Choice<T extends string>({ value, options, onPick, label }: { value: T;
 export function SettingsScreen() {
   const prefs = usePrefs();
   const account = useAccount();
+  const intro = useChapterIntro();
   const [signingOut, setSigningOut] = useState(false);
 
   const signOut = async () => {
@@ -86,14 +88,27 @@ export function SettingsScreen() {
           />
         </Section>
 
+        <Section title="Before each chapter">
+          <Choice<'on' | 'off'>
+            label="Chapter overview"
+            value={intro ? 'on' : 'off'}
+            options={[
+              ['on', 'Show overview'],
+              ['off', 'Go to the text'],
+            ]}
+            onPick={(v) => setChapterIntro(v === 'on')}
+          />
+          <p className="mt-3 text-sm text-subtle">A short overview of the chapter and its key verses, then you start reading.</p>
+        </Section>
+
         <Section title="Your name">
           <label className="block">
-            <span className="mb-2 block text-sm text-subtle">Shown in your greeting on the home page</span>
+            <span className="mb-2 block text-sm text-subtle">Your first and last name. The greeting uses your first name; what you share shows your first name and last initial.</span>
             <input
               value={prefs.name}
               onChange={(e) => updatePrefs({ name: e.target.value.slice(0, 40) })}
-              placeholder="First name"
-              autoComplete="given-name"
+              placeholder="First and last name"
+              autoComplete="name"
               className="h-12 w-full rounded-2xl border-2 border-line bg-page px-4 text-base outline-none transition-colors focus:border-accent"
             />
           </label>

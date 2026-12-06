@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, Check, Link2, Share2, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { dayHref, daysText, ProgressBar } from '../components/PlanParts.tsx';
+import { dayHref, daysText, PlanPicture, ProgressBar } from '../components/PlanParts.tsx';
 import { IconLink, TopBar } from '../components/ui.tsx';
 import { APP_NAME } from '../config.ts';
 import { STARTER_BY_ID } from '../data/plans.ts';
@@ -147,6 +147,7 @@ export function PlanScreen({ id }: { id: string }) {
                   <span className="block text-xs font-medium text-muted">Day {n}</span>
                   <span className={`block truncate text-sm sm:text-base ${isDone ? 'text-subtle' : ''}`}>{dayLabel(day)}</span>
                 </a>
+                <ArrowRight size={16} className="shrink-0 text-muted" aria-hidden />
               </li>
             );
           })}

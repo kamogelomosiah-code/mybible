@@ -15,6 +15,12 @@ export interface Plan {
   description: string;
   /** days[i] is what to read on day i+1. */
   days: Reading[][];
+  /** Guided starter plans: what the plan is about, how it helps, a title for each day, and a picture of the story. */
+  about?: string;
+  helps?: string[];
+  dayTitles?: string[];
+  /** A picture in public/illustrations/<name>.svg. */
+  illustration?: string;
   /** Who made it (community plans). */
   name?: string;
   mine?: boolean;
@@ -27,6 +33,7 @@ export interface PlanSummary {
   title: string;
   description: string;
   dayCount: number;
+  illustration?: string;
   name?: string;
   mine?: boolean;
   createdAt?: number;
@@ -37,6 +44,7 @@ export const summarize = (p: Plan): PlanSummary => ({
   title: p.title,
   description: p.description,
   dayCount: p.days.length,
+  illustration: p.illustration,
   name: p.name,
   mine: p.mine,
   createdAt: p.createdAt,

@@ -14,7 +14,7 @@ export function dayOfYear(date: Date): number {
 export function greeting(date: Date, name: string): string {
   const h = date.getHours();
   const word = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-  const first = name.trim();
+  const first = name.trim().split(/\s+/)[0]; // the greeting uses the first name only
   return first ? `${word}, ${first}` : word;
 }
 

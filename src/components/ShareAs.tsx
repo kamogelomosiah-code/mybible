@@ -1,6 +1,7 @@
 import { Eye, EyeOff } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { checkCredentials, friendlyAuthError } from '../cloud/errors.ts';
+import { nameProblem, publicName } from '../lib/names.ts';
 import { getPrefs, updatePrefs, usePrefs } from '../lib/prefs.ts';
 import { useAccount } from '../state/account.tsx';
 
@@ -18,9 +19,9 @@ interface Props {
 }
 
 /**
- * The account step of sharing. Reading never needs an account; sharing does, and others see the sharer's name.
- * Signed in with a name: just the button. Signed in without one: a name field. Not signed in: a short sign-up
- * (name, email, password) right here, which shares as soon as the account is made.
+ * The account step of sharing. Reading never needs an account; sharing does, with a real first and last name
+ * (others see the first name and last initial). Signed in with a full name: just the button. Signed in without one:
+ * a name field. Not signed in: a short sign-up (name, email, password) right here, which shares as soon as the account is made.
  */
 export function ShareAs({ action, icon, busy, onShare }: Props) {
   const account = useAccount();
@@ -37,26 +38,29 @@ export function ShareAs({ action, icon, busy, onShare }: Props) {
   if (!account.available) return null;
   if (!account.ready) return <p className="text-sm text-subtle">Connecting…</p>;
 
-  const typedName = name.trim().slice(0, 40);
+  const typedName = name.replace(/\s+/g, ' ').trim().slice(0, 40);
 
   if (account.user) {
     const share = () => {
-      if (!typedName) return setError('Add your name so others know who shared this');
+      const problem = nameProblem(typedName);
+      if (problem) return setError(problem);
+      setError('');
       if (typedName !== getPrefs().name) updatePrefs({ name: typedName });
       setEditing(false);
       onShare(typedName);
     };
-    const askName = !prefs.name || editing;
+    const askName = editing || Boolean(nameProblem(prefs.name));
     return (
       <div>
         {askName ? (
           <label className="mb-3 block">
-            <span className="mb-1.5 block text-sm font-medium">Your name</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="given-name" placeholder="Shown with what you share" className={field} />
+            <span className="mb-1.5 block text-sm font-medium">Your first and last name</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="name" placeholder="For example Thandi Mokoena" className={field} />
+            <span className="mt-1.5 block text-xs text-muted">Others see your first name and last initial{typedName && !nameProblem(typedName) ? `: ${publicName(typedName)}` : ''}.</span>
           </label>
         ) : (
           <p className="mb-3 text-sm text-subtle">
-            Sharing as <strong className="font-semibold text-ink">{prefs.name}</strong> ·{' '}
+            Sharing as <strong className="font-semibold text-ink">{publicName(prefs.name)}</strong> ·{' '}
             <button onClick={() => (setName(prefs.name), setEditing(true))} className="font-medium text-accent underline-offset-2 hover:underline">
               Change
             </button>
@@ -74,7 +78,10 @@ export function ShareAs({ action, icon, busy, onShare }: Props) {
   const creating = mode === 'signup';
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (creating && !typedName) return setError('Add your name so others know who shared this');
+    if (creating) {
+      const bad = nameProblem(typedName);
+      if (bad) return setError(bad);
+    }
     const problem = checkCredentials(email, password, creating);
     if (problem) return setError(problem);
     if (!account.cloud) return setError('Still connecting. Try again in a moment');
@@ -84,8 +91,8 @@ export function ShareAs({ action, icon, busy, onShare }: Props) {
       await (creating ? account.cloud.signUp(email, password) : account.cloud.signIn(email, password));
       // A new account takes the name typed here. (Signing in keeps the account's own settings.)
       if (creating) updatePrefs({ name: typedName });
-      // Share straight away when we have a name; otherwise the name field shows next.
-      if (typedName) onShare(typedName);
+      // Share straight away when we have a full name; otherwise the name field shows next.
+      if (creating ? typedName : !nameProblem(getPrefs().name)) onShare(creating ? typedName : getPrefs().name);
     } catch (err) {
       setError(friendlyAuthError(err));
     } finally {
@@ -96,10 +103,14 @@ export function ShareAs({ action, icon, busy, onShare }: Props) {
   return (
     <form onSubmit={submit} noValidate className="rounded-3xl bg-card p-4">
       <p className="mb-3 text-sm text-subtle">
-        {creating ? 'To share, create a free account. Others will see your name. Reading never needs an account.' : 'Sign in to share.'}
+        {creating
+          ? 'To share, create a free account with your real name. Others see your first name and last initial. Reading never needs an account.'
+          : 'Sign in to share.'}
       </p>
       <div className="space-y-3">
-        {creating && <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="given-name" placeholder="Your name" aria-label="Your name" className={field} />}
+        {creating && (
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="name" placeholder="First and last name" aria-label="First and last name" className={field} />
+        )}
         <input type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" aria-label="Email" className={field} />
         <span className="relative block">
           <input

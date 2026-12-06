@@ -15,10 +15,17 @@
 //   GET  /api/plans/<id>            one shared plan with its days         -> { plan }
 //   POST /api/plans                 (Bearer token) { title, description, days, name } -> { plan }
 //   DELETE /api/plans/<id>          (Bearer token, own plans only)      -> { ok }
+//   GET  /api/posts/<id>            one post (anyone)                    -> { post }
+//   POST /api/posts/<id>/like       { liked } (X-Reader-Id header, or signed in) -> { likes, liked }
+//   GET  /api/guide?book=JHN&chapter=3[&from=1&to=21]  chapter overview + key verses (AI, saved once) -> { guide }
+//   POST /api/presence              { id, book }                        -> { count } readers of that book right now
 //   POST /api/ai/explain            { kind, reference, text, ... }      -> stream of { delta } … { done }  (OpenRouter or Gemini when their key is set)
 import { createHash } from 'node:crypto';
 import { MasterError } from './masterapi.mjs';
+import { createGuides } from './guides.mjs';
+import { aiCheck, isVulgar, nameProblem, publicName } from './moderation.mjs';
 import { cleanPlanDays, cleanPlanProgress, PLAN_ID_RE, PLAN_LIMITS } from './plans.mjs';
+import { createPresence } from './presence.mjs';
 import { createLimiter } from './ratelimit.mjs';
 
 const normalizeEmail = (e) => String(e ?? '').trim().toLowerCase();
@@ -140,6 +147,10 @@ export function createApi({
   ai = { name: 'masterapi', stream: (o) => master.aiStream(o) },
   dailyVerses = [],
   allowedOrigins = [],
+  /** (book, chapter) => array of verse texts (BSB), used to write chapter guides. */
+  bibleText = () => null,
+  /** Whether each note is also checked by the AI before it is shared. */
+  aiModeration = true,
   trustProxy = false,
   ipLimit = 40,
   aiLimit = 30,
@@ -158,6 +169,11 @@ export function createApi({
   const dailyVerseFlights = new Map();
   const postsPerUser = createLimiter(10, 60 * MINUTE, now);
   const plansPerUser = createLimiter(10, 60 * MINUTE, now);
+  const guidesPerIp = createLimiter(40, 60 * MINUTE, now);
+  const presencePerIp = createLimiter(600, 60 * MINUTE, now);
+  const likesPerIp = createLimiter(120, 60 * MINUTE, now);
+  const guides = createGuides({ ai, master, bibleText, now, log });
+  const presence = createPresence({ now });
 
   const uidOf = (u) => String(u.id ?? u._id ?? u.uid ?? sha256(normalizeEmail(u.email)));
   const publicUser = (u) => ({ uid: uidOf(u), email: normalizeEmail(u.email) });
@@ -219,7 +235,7 @@ export function createApi({
   }
 
   const routes = {
-    'GET /api/health': async () => ({ ok: true, accounts: true, email: master.canResetPassword, ai: true, community: true, plans: true }),
+    'GET /api/health': async () => ({ ok: true, accounts: true, email: master.canResetPassword, ai: true, community: true, plans: true, guides: true, presence: true, likes: true }),
 
     'POST /api/auth/signup': async (req, body) => {
       const email = normalizeEmail(body.email);
@@ -316,33 +332,99 @@ export function createApi({
     }
   }
 
-  const publicPost = (d, viewerUid) => ({
+  const publicPost = (d, viewerUid, likes = { count: 0, liked: false }) => ({
     id: String(d.id ?? d._id),
     name: d.name || 'A reader',
     book: d.book,
     chapter: d.chapter,
-    verses: d.verses,
+    verses: Array.isArray(d.verses) ? d.verses : [],
     translation: d.translation,
-    text: d.text,
+    text: d.text || '',
     note: d.note || '',
     ...(VERSE_STYLES.includes(d.style) ? { style: d.style } : {}),
     createdAt: d.createdAt,
+    likes: likes.count,
+    liked: likes.liked,
     mine: Boolean(viewerUid && d.uid === viewerUid),
   });
 
-  /** The name to show on something a reader shares: the one they typed, else the one on their profile. Sharing needs a name. */
+  /**
+   * The name shown on something a reader shares. It must be a real-looking first and last name (typed now, or saved on the
+   * profile); others see the first name and last initial ("Thandi M.").
+   */
   async function sharerName(uid, typed) {
-    const name = clean(typed, 40) || clean(((await master.kvGet(profileKey(uid))) ?? {}).name, 40);
-    if (!name) throw new HttpError(400, 'share/no-name', 'Add your name so others know who shared this');
-    return name;
+    const full = clean(typed, 60) || clean(((await master.kvGet(profileKey(uid))) ?? {}).name, 60);
+    const problem = nameProblem(full);
+    if (problem) throw new HttpError(400, 'share/bad-name', problem);
+    return publicName(full);
   }
+
+  /** Words people share are checked for vulgarity: by the word list, then (when set up) by the AI. */
+  async function checkWords(...texts) {
+    const all = texts.filter(Boolean).join('\n');
+    if (!all) return;
+    if (isVulgar(all) || (aiModeration && (await aiCheck(ai, all, log)))) {
+      throw new HttpError(400, 'share/not-allowed', 'Please keep it kind and clean. Some words in this can’t be shared here');
+    }
+  }
+
+  // Likes: kept per post in MasterAPI (bible-likes-<id>) and in memory, one change at a time per post.
+  // A like belongs to a signed-in account, or else to the browser's own random reader id (X-Reader-Id).
+  const likeCache = new Map();
+  const likeQueue = new Map();
+  const likesKey = (id) => `bible-likes-${id}`;
+  const likerOf = async (req) => {
+    const viewer = await optionalUser(req);
+    if (viewer) return `u:${uidOf(viewer)}`;
+    const rid = String(req.headers['x-reader-id'] || '');
+    return /^[A-Za-z0-9_-]{16,64}$/.test(rid) ? `r:${sha256(rid).slice(0, 32)}` : null;
+  };
+  async function likesOf(id) {
+    if (!likeCache.has(id)) {
+      const saved = await master.kvGet(likesKey(id)).catch(() => null);
+      likeCache.set(id, new Set(Array.isArray(saved?.by) ? saved.by : []));
+      if (likeCache.size > 5000) likeCache.delete(likeCache.keys().next().value);
+    }
+    return likeCache.get(id);
+  }
+  const likeView = async (id, liker) => {
+    const set = await likesOf(id);
+    return { count: set.size, liked: Boolean(liker && set.has(liker)) };
+  };
 
   async function listPosts(req, url) {
     const page = Math.max(1, Math.min(50, Math.floor(Number(url.searchParams.get('page'))) || 1));
     const viewer = await optionalUser(req);
+    const liker = await likerOf(req);
     const { items, pagination } = await master.dataList(POSTS, { sort: '-createdAt', limit: PAGE, page });
     const uid = viewer ? uidOf(viewer) : null;
-    return { posts: items.map((d) => publicPost(d, uid)), more: pagination ? pagination.page < pagination.pages : items.length === PAGE };
+    const posts = await Promise.all(items.map(async (d) => publicPost(d, uid, await likeView(String(d.id ?? d._id), liker))));
+    return { posts, more: pagination ? pagination.page < pagination.pages : items.length === PAGE };
+  }
+
+  async function getPost(req, id) {
+    const doc = await master.dataGet(POSTS, id);
+    if (!doc) throw new HttpError(404, 'post/not-found', 'That post isn’t here any more');
+    const viewer = await optionalUser(req);
+    return { post: publicPost(doc, viewer ? uidOf(viewer) : null, await likeView(id, await likerOf(req))) };
+  }
+
+  async function likePost(req, id, body) {
+    const liker = await likerOf(req);
+    if (!liker) throw new HttpError(400, 'like/no-reader', 'Refresh the page and try again');
+    if (!likesPerIp.hit(clientIp(req))) throw new HttpError(429, 'like/too-many', 'Too many likes for now. Try again later');
+    if (!(await master.dataGet(POSTS, id))) throw new HttpError(404, 'post/not-found', 'That post isn’t here any more');
+    const want = body.liked !== false;
+    const run = (likeQueue.get(id) ?? Promise.resolve()).then(async () => {
+      const set = await likesOf(id);
+      if (want === set.has(liker)) return;
+      if (want) set.add(liker);
+      else set.delete(liker);
+      await master.kvPut(likesKey(id), { by: [...set].slice(-20000) });
+    });
+    likeQueue.set(id, run.catch(() => {}));
+    await run;
+    return { likes: (await likesOf(id)).size, liked: want };
   }
 
   async function createPost(req, body) {
@@ -350,9 +432,10 @@ export function createApi({
     const uid = uidOf(user);
     const book = typeof body.book === 'string' && /^[0-9A-Z]{3}$/.test(body.book) ? body.book : null;
     const chapter = Number.isInteger(body.chapter) && body.chapter >= 1 && body.chapter <= 150 ? body.chapter : null;
-    const verses = Array.isArray(body.verses) && body.verses.length >= 1 && body.verses.length <= 40 && body.verses.every((v) => Number.isInteger(v) && v >= 1 && v <= 200) ? [...new Set(body.verses)].sort((a, b) => a - b) : null;
+    // No verses means a thought about the whole chapter, which then needs the reader's own words.
+    const verses = Array.isArray(body.verses) && body.verses.length <= 40 && body.verses.every((v) => Number.isInteger(v) && v >= 1 && v <= 200) ? [...new Set(body.verses)].sort((a, b) => a - b) : null;
     const translation = typeof body.translation === 'string' && /^[A-Za-z0-9]{2,16}$/.test(body.translation) ? body.translation : null;
-    const text = clean(body.text, 2000);
+    const text = verses?.length ? clean(body.text, 2000) : '';
     const note = clean(body.note, 600);
     const typedName = clean(body.name, 40);
     const style = VERSE_STYLES.includes(body.style) ? body.style : undefined;
@@ -450,6 +533,7 @@ export function createApi({
     if (!title) throw new HttpError(400, 'plan/invalid', 'Give your plan a name');
     if (!days) throw new HttpError(400, 'plan/invalid', 'Choose what to read each day');
     const name = await sharerName(uid, body.name);
+    await checkWords(title, description);
     if (!plansPerUser.hit(uid)) throw new HttpError(429, 'plan/too-many', 'You’ve shared a lot this hour. Try again a little later');
     const fields = { uid, name, title, description, days, createdAt: now() };
     const doc = await master.dataCreate(PLANS, fields);
@@ -517,7 +601,7 @@ export function createApi({
     if (origin && corsOrigins.has(origin)) {
       cors['Access-Control-Allow-Origin'] = origin;
       cors['Vary'] = 'Origin';
-      cors['Access-Control-Allow-Headers'] = 'Authorization, Content-Type';
+      cors['Access-Control-Allow-Headers'] = 'Authorization, Content-Type, X-Reader-Id';
       cors['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS';
       cors['Access-Control-Max-Age'] = '600';
     }
@@ -536,6 +620,26 @@ export function createApi({
       }
       const postId = /^\/api\/posts\/([A-Za-z0-9_-]{1,64})$/.exec(url.pathname);
       if (postId && req.method === 'DELETE') return send(res, 200, await deletePost(req, postId[1]), cors), true;
+      if (postId && req.method === 'GET') return send(res, 200, await getPost(req, postId[1]), cors), true;
+      const likeId = /^\/api\/posts\/([A-Za-z0-9_-]{1,64})\/like$/.exec(url.pathname);
+      if (likeId && req.method === 'POST') return send(res, 200, await likePost(req, likeId[1], await readBody(req)), cors), true;
+      if (url.pathname === '/api/guide' && req.method === 'GET') {
+        const q = url.searchParams;
+        const int = (k) => (q.has(k) ? Math.floor(Number(q.get(k))) || 0 : undefined);
+        const r = await guides.get(String(q.get('book') || ''), int('chapter') ?? 0, { from: int('from'), to: int('to') }, () => guidesPerIp.hit(clientIp(req)));
+        if (r.guide) return send(res, 200, { guide: r.guide }, { ...cors, 'Cache-Control': 'public, max-age=3600' }), true;
+        if (r.status === 404) throw new HttpError(404, 'guide/not-found', 'No overview for that chapter');
+        if (r.status === 429) throw new HttpError(429, 'guide/too-many', 'Overviews are busy. Try again a little later');
+        throw new HttpError(502, 'guide/unavailable', 'The overview isn’t available right now');
+      }
+      if (url.pathname === '/api/presence' && req.method === 'POST') {
+        const body = await readBody(req);
+        const id = typeof body.id === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(body.id) ? body.id : null;
+        const book = body.book === null ? null : typeof body.book === 'string' && /^[0-9A-Z]{3}$/.test(body.book) ? body.book : undefined;
+        if (!id || book === undefined) throw new HttpError(400, 'presence/invalid', 'Bad request');
+        if (!presencePerIp.hit(clientIp(req))) return send(res, 200, { count: book ? presence.count(book) : 0 }, cors), true;
+        return send(res, 200, { count: presence.beat(id, book) }, cors), true;
+      }
       if (url.pathname === '/api/plans') {
         if (req.method === 'GET') return send(res, 200, await listPlans(req, url), cors), true;
         if (req.method === 'POST') return send(res, 200, await createPlan(req, await readBody(req)), cors), true;

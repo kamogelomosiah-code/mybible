@@ -9,6 +9,11 @@ export interface ServerInfo {
   ai?: boolean;
   community?: boolean;
   plans?: boolean;
+  /** Chapter overviews (AI, saved once per chapter). */
+  guides?: boolean;
+  /** "Reading now" counts. */
+  presence?: boolean;
+  likes?: boolean;
 }
 type Info = ServerInfo;
 

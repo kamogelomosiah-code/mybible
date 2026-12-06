@@ -8,6 +8,7 @@ No ads, no clutter. (The name is a placeholder: set `VITE_APP_NAME` to change it
 | | |
 | --- | --- |
 | **Home** | A plain, calm page: greeting and the verse of the day (on a wide screen they stay on the left while the books fill the right). Two tabs: **Read** (Continue reading, the translation picker, a "find a book" box and the books; tap a book to open it) and **Community** |
+| **Chapter overview** | Before a chapter, a short page: what is happening, the key verses and what they mean together, then **Start reading**. Written once per chapter by the AI and saved for everyone (`/api/guide`). Turn it off in Settings. Shows how many people are reading the same book right now |
 | **Bible reader** | The full chapter with small verse numbers, Previous / Next across books, the chapter picker in the title and the translation chip in the top bar. 61 free translations in 34 languages, searchable by name or language |
 | **Highlights** | Tap verses, pick a colour. Saved on the device at once; synced when signed in |
 | **Explain and translate (AI)** | Select verses → **Explain** to ask about their meaning, context or application. AI receives the full chapter so the answer can make sense of the selected verses. **Translate** translates selected verses into one of the catalogued languages. |

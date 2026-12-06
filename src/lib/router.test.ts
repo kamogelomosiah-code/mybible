@@ -37,11 +37,14 @@ test('readPath leaves out verse 1', () => {
 
 test('the community tab on home has its own address', () => {
   assert.deepEqual(parseRoute('#/community'), { name: 'home', tab: 'community' });
+  assert.deepEqual(parseRoute('/community/abc123'), { name: 'post', id: 'abc123' });
 });
 
 test('reading plans have their own addresses', () => {
   assert.deepEqual(parseRoute('/plans'), { name: 'home', tab: 'plans' });
   assert.deepEqual(parseRoute('/plans/new'), { name: 'newPlan' });
   assert.deepEqual(parseRoute('/plans/john-21'), { name: 'plan', id: 'john-21' });
+  assert.deepEqual(parseRoute('/plans/john-21/day/3'), { name: 'planDay', id: 'john-21', day: 3 });
+  assert.deepEqual(parseRoute('/plans/john-21/day/0'), { name: 'plan', id: 'john-21' });
   assert.deepEqual(parseRoute('/plans/bad%20id'), { name: 'home', tab: 'plans' });
 });

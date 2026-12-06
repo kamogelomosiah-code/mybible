@@ -92,7 +92,9 @@ export function createMockMasterApi({ key = 'dev-key', logCodes = false } = {}) 
       }
       if (req.method === 'POST' && path === '/ai/chat') {
         const lines = String(body.prompt).split('\n');
-        const words = `About this passage: ${lines[0]} — a short pretend explanation for testing.\n\n**You asked:** ${lines.at(-1)}`.split(' ');
+        let words = `About this passage: ${lines[0]} — a short pretend explanation for testing.\n\n**You asked:** ${lines.at(-1)}`.split(' ');
+        if (/moderate/i.test(String(body.system))) words = [/BLOCKME/.test(String(body.prompt)) ? 'BLOCK' : 'ALLOW'];
+        else if (/JSON only/.test(String(body.system))) words = [JSON.stringify(mockGuide(lines))];
         if (!body.stream) return send(200, { reply: words.join(' '), model: 'mock', ms: 1 });
         res.writeHead(200, { 'content-type': 'text/event-stream' });
         let full = '';
@@ -108,6 +110,43 @@ export function createMockMasterApi({ key = 'dev-key', logCodes = false } = {}) 
   });
   return { server, store, users, codes, collections };
 }
+
+/** A pretend chapter guide for local testing (the real one is written by the AI), with sample text for two chapters. */
+function mockGuide(lines) {
+  const ref = lines[0].replace(/ \(.*$/, '');
+  const verses = lines.slice(1).map((l) => Number(l.split(' ')[0])).filter(Boolean);
+  const sample = SAMPLE_GUIDES[ref];
+  if (sample) return sample;
+  const pick = [verses[0], verses[Math.floor(verses.length / 2)], verses.at(-1)].filter((v, i, a) => v && a.indexOf(v) === i);
+  return {
+    summary: `A pretend overview of ${ref} for testing: what is happening in the passage and why it matters, in two or three plain sentences.`,
+    keyVerses: pick.map((verse) => ({ verse, why: `A pretend note on why verse ${verse} matters.` })),
+    together: 'A pretend sentence on how these verses fit together and what the passage teaches as a whole.',
+  };
+}
+
+const SAMPLE_GUIDES = {
+  'Genesis 37': {
+    summary:
+      'Jacob loves Joseph more than his other sons and gives him a special robe. Joseph dreams that his family will bow to him, and his jealous brothers plot to kill him, then sell him to traders bound for Egypt. They dip his robe in blood and let their father believe he is dead.',
+    keyVerses: [
+      { verse: 4, why: 'Favouritism breeds hatred: the family’s trouble starts at home.' },
+      { verse: 20, why: 'The brothers try to kill Joseph’s dreams by killing the dreamer.' },
+      { verse: 28, why: 'Sold for twenty shekels, Joseph is carried to Egypt, where God’s plan will unfold.' },
+    ],
+    together: 'Human jealousy seems to win, yet the dreams are not dead. The chapter sets up the whole story: God will use even this betrayal for good.',
+  },
+  'Ruth 1': {
+    summary:
+      'During a famine, Naomi’s family moves to Moab, where her husband and both sons die. She decides to go home to Bethlehem and urges her daughters-in-law to stay. Orpah goes back, but Ruth refuses to leave her.',
+    keyVerses: [
+      { verse: 16, why: 'Ruth chooses Naomi, her people and her God: loyal love that costs everything.' },
+      { verse: 20, why: 'Naomi, whose name means "pleasant", asks to be called Mara, "bitter".' },
+      { verse: 22, why: 'They arrive as the barley harvest begins, a quiet hint of hope.' },
+    ],
+    together: 'Naomi feels empty, but she is not alone. Ruth’s loyal love is the first sign that God has not forgotten her.',
+  },
+};
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 4500;
