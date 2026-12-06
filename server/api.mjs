@@ -357,8 +357,8 @@ export function createApi({
     const typedName = clean(body.name, 40);
     const style = VERSE_STYLES.includes(body.style) ? body.style : undefined;
     if (!book || !chapter || !verses || !translation || !text) throw new HttpError(400, 'post/invalid', 'Choose a verse to share');
-    if ([text, note, typedName].some(containsProfanity)) throw new HttpError(400, 'community/vulgarity', 'Please remove vulgar language before sharing');
     const name = await sharerName(uid, typedName);
+    if ([text, note, name].some(containsProfanity)) throw new HttpError(400, 'community/vulgarity', 'Please remove vulgar language before sharing');
     if (!postsPerUser.hit(uid)) throw new HttpError(429, 'post/too-many', 'You’ve shared a lot this hour. Try again a little later');
     const fields = { uid, name, book, chapter, verses, translation, text, note, ...(style ? { style } : {}), createdAt: now() };
     const doc = await master.dataCreate(POSTS, fields);
@@ -491,7 +491,10 @@ export function createApi({
     const prompt = kind === 'translate'
       ? `Translate this Bible passage into ${targetLanguage}. Preserve its meaning and tone. Return only the translation, with no commentary.\n\n${reference}${translation ? ` (${translation})` : ''}:\n"${text}"`
       : `${reference}${translation ? ` (${translation})` : ''}:\n"${text}"${context ? `\n\nFull chapter for context:\n"${context}"` : ''}\n\n${kind === 'question' ? question : AI_KINDS[kind]}`;
-    const stream = await ai.stream({ prompt, system: AI_SYSTEM });
+    const system = kind === 'translate'
+      ? 'Translate Bible passages faithfully into the requested language. Preserve meaning and tone. Return only the translation.'
+      : AI_SYSTEM;
+    const stream = await ai.stream({ prompt, system });
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', ...cors });
     const event = (o) => res.write(`data: ${JSON.stringify(o)}\n\n`);
     try {

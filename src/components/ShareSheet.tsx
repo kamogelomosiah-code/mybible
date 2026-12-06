@@ -138,7 +138,7 @@ export function ShareSheet({ book, chapter, verses, reference, text, translation
       </div>
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2" role="radiogroup" aria-label="Look">
+        <div className="flex items-center gap-2" role="radiogroup" aria-label="Background color and text theme">
           {VERSE_STYLES.map((s) => (
             <button
               key={s.id}

@@ -10,11 +10,11 @@ No ads, no clutter. (The name is a placeholder: set `VITE_APP_NAME` to change it
 | **Home** | A plain, calm page: greeting and the verse of the day (on a wide screen they stay on the left while the books fill the right). Two tabs: **Read** (Continue reading, the translation picker, a "find a book" box and the books; tap a book to open it) and **Community** |
 | **Bible reader** | The full chapter with small verse numbers, Previous / Next across books, the chapter picker in the title and the translation chip in the top bar. 61 free translations in 34 languages, searchable by name or language |
 | **Highlights** | Tap verses, pick a colour. Saved on the device at once; synced when signed in |
-| **Explain (AI)** | Tap verses → **Explain**, or **Explain this chapter**: meaning, background, how to live it, or ask your own question. Answers stream in from MasterAPI's AI through this site's server (the key stays private) |
-| **Community** | Tap verses → **Share**: post them with what you understood. Everyone can read the feed on the home page; posting needs an account, and people can remove their own posts. Or **Send to a friend** |
+| **Explain and translate (AI)** | Select verses → **Explain** to ask about their meaning, context or application. AI receives the full chapter so the answer can make sense of the selected verses. **Translate** translates selected verses into one of the catalogued languages. |
+| **Community** | Tap verses → **Share**: post them with what you understood. Vulgar language is rejected; posts remain in the community until their author removes them. Posting needs an account. Or **Send to a friend** |
 | **Save my place** | Book, chapter and the verse at the top of the screen, on the device at once and synced when signed in |
 | **Accounts** | Optional. Sign up / in / out with MasterAPI's own accounts. Reading, highlighting and Explain never need one |
-| **Settings** | Text size, light or dark, first name (shown on home and on your community posts) |
+| **Settings and sharing** | Text size, light or dark, first name (shown on home and on your community posts). Share images have ten background and text themes with readable contrast. |
 
 The look follows Material 3 with Poppins for the interface and Lora for Bible text.
 
@@ -60,7 +60,7 @@ Icons live in `public/icons/` (`icon.svg` is the source; `node scripts/build_ico
 ## Bible text and licences
 
 The text is stored with the app (no API, so it is fast and works offline) and loaded one book at a time from `public/bibles/<translation>/<BOOK>.json`.
-The reader starts with the **Berean Standard Bible (BSB)**, a modern translation dedicated to the public domain in 2023.
+The reader starts with the **Berean Standard Bible (BSB)**, a modern translation dedicated to the public domain in 2023. It remains the standard fallback when a saved translation is unavailable.
 **61 translations in 34 languages** are bundled, every one public domain or under an open licence (CC0, CC BY, CC BY-SA); the full list,
 with each one's licence line, is `src/data/translations.ts`. They include 16 English Bibles (BSB, KJV, NHEB, OEB, ASV, BBE, UKJV, ACV,
 CPDV, Douay-Rheims, YLT, Darby, Rotherham, Webster, Geneva, Wycliffe), the Hebrew Old Testament (Westminster Leningrad Codex) and a Greek
@@ -82,7 +82,7 @@ large gaps (the Japanese Kougo-yaku is missing 18 chapters in this source).
 
 ## Verses and site map
 
-- The **365 verses of the day** are chosen in `scripts/build_verse_of_day.py` (edit the lists, run it, it writes `src/data/verseOfDay.ts` from the bundled BSB text and skips anything that is not in it).
+- The fallback set of **365 daily verses** is chosen in `scripts/build_verse_of_day.py` (edit the lists, run it, and it writes `src/data/verseOfDay.ts` and `public/verse-of-day.json` from the bundled BSB text). With the server configured, AI selects one of 24 candidates and stores the same daily choice globally in MasterAPI; the fallback is used if AI is unavailable.
 - The **site map** (`docs/SITEMAP.md`, `public/sitemap.xml`, `public/robots.txt`) is written by `node scripts/build_sitemap.mjs [site address]`.
 
 ## How the code is laid out
@@ -105,8 +105,8 @@ public/bibles/               Bible text, one JSON file per book per translation
 server.mjs, server/            site + accounts API (passes sign-in and saved data to MasterAPI)
 ```
 
-## Getting ready for AI
+## AI and hosting
 
-Nothing AI-related is built. `getPassage(translation, book, chapter, from, to)` returns any passage as plain verses for a model to read, and the saved
-place is one function call away. AI calls need an API key that must never be in the browser, so they will go through a small server or cloud function
-that checks the signed-in user; the static reader keeps working on its own.
+AI explanations, selected-verse translations and the shared daily verse selection run through the server (`/api/ai/explain` and `/api/verse-of-day`); provider keys stay on the server. Configure `MASTERAPI_URL` and `MASTERAPI_KEY`, and optionally `OPENROUTER_API_KEY` or `GEMINI_API_KEY`, as described above. The static reader still works without the AI service and uses the bundled daily-verse fallback. AI-selected daily verses are stored in the shared MasterAPI key/value store so readers on that server see the same choice.
+
+The NET Bible is not included: the bundled catalog is restricted to public-domain or openly licensed texts. Add another translation only after confirming that its licence permits distributing the full text with this app.
