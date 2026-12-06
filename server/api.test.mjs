@@ -216,7 +216,7 @@ test('AI: receives full chapter context, translates selected text, and caches th
     },
   };
   const api = createApi({
-    master: createMasterApi({ url: base, key: 'k' }),
+    master: createMasterApi({ url: `http://127.0.0.1:${kvServer.address().port}`, key: 'k' }),
     ai,
     dailyVerses: [{ book: 'JHN', chapter: 3, verse: 16, text: 'For God so loved the world.' }],
     now: () => clock,

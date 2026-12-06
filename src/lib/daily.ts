@@ -1,6 +1,7 @@
 // Everything that depends on the date: greeting and verse of the day.
-import { API_URL } from '../config.ts';
 import type { DailyVerse } from '../data/verseOfDay.ts';
+
+const API_URL = ((import.meta.env?.VITE_API_URL as string | undefined) || '').replace(/\/$/, '');
 
 /** 1 for 1 January ... 365 (366 in a leap year), in the user's own time zone. */
 export function dayOfYear(date: Date): number {
