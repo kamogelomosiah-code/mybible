@@ -185,6 +185,11 @@ body {
 }
 .sheet-panel { animation: sheet-up 0.22s cubic-bezier(0.2, 0, 0, 1); }
 .sheet-scrim { animation: fade-in 0.2s ease-out; }
+@keyframes like-pop {
+  40% { transform: scale(1.25); }
+}
+.like-pop { animation: like-pop 0.3s ease-out; }
+.fade-in { animation: fade-in 0.35s ease-out; }
 @media (prefers-reduced-motion: reduce) {
-  .sheet-panel, .sheet-scrim { animation: none; }
+  .sheet-panel, .sheet-scrim, .like-pop, .fade-in { animation: none; }
 }

@@ -8,13 +8,15 @@ No ads, no clutter. (The name is a placeholder: set `VITE_APP_NAME` to change it
 | | |
 | --- | --- |
 | **Home** | A plain, calm page: greeting and the verse of the day (on a wide screen they stay on the left while the books fill the right). Two tabs: **Read** (Continue reading, the translation picker, a "find a book" box and the books; tap a book to open it) and **Community** |
+| **Chapter overview** | Before a chapter, a short page: what is happening, the key verses and what they mean together, then **Start reading**. Written once per chapter by the AI and saved for everyone (`/api/guide`). Turn it off in Settings. Shows how many people are reading the same book right now |
 | **Bible reader** | The full chapter with small verse numbers, Previous / Next across books, the chapter picker in the title and the translation chip in the top bar. 61 free translations in 34 languages, searchable by name or language |
 | **Highlights** | Tap verses, pick a colour. Saved on the device at once; synced when signed in |
 | **Explain (AI)** | Tap verses → **Explain**, or **Explain this chapter**: meaning, background, how to live it, or ask your own question. Answers stream in from MasterAPI's AI through this site's server (the key stays private) |
-| **Community** | Tap verses → **Share**: post them with what you understood. Everyone can read the feed on the home page; posting needs an account, and people can remove their own posts. Or **Send to a friend** |
+| **Community** | Tap verses → **Share**, or **What did this chapter mean to you?** at the end of a chapter: post what it meant to you. Everyone can read, like and share posts (each has its own page); posting needs an account with a real first and last name (shown as "Thandi M."). Rude words are turned away (word list in `server/moderation.mjs`, plus an AI check). People can remove their own posts |
+| **Reading plans** | 14 starter plans, including short story journeys (Joseph, Ruth, Jonah, David, the first Easter). Each opens with a picture, what it is about and how it helps; each day has a guide to the passage before you read it. Readers can also make and share their own plans |
 | **Save my place** | Book, chapter and the verse at the top of the screen, on the device at once and synced when signed in |
 | **Accounts** | Optional. Sign up / in / out with MasterAPI's own accounts. Reading, highlighting and Explain never need one |
-| **Settings** | Text size, light or dark, first name (shown on home and on your community posts) |
+| **Settings** | Text size, light or dark, chapter overview on or off, your name (first name in the greeting; first name and last initial on what you share) |
 
 The look follows Material 3 with Poppins for the interface and Lora for Bible text.
 

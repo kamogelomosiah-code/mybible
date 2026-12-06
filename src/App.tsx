@@ -10,7 +10,9 @@ import { ResetPassword } from './screens/ResetPassword.tsx';
 import { Books } from './screens/Books.tsx';
 import { Home } from './screens/Home.tsx';
 import { NewPlan } from './screens/NewPlan.tsx';
+import { PlanDay } from './screens/PlanDay.tsx';
 import { PlanScreen } from './screens/PlanScreen.tsx';
+import { PostScreen } from './screens/PostScreen.tsx';
 import { Reader } from './screens/Reader.tsx';
 import { SettingsScreen } from './screens/Settings.tsx';
 import { AccountProvider } from './state/account.tsx';
@@ -45,7 +47,9 @@ export default function App() {
         } else applySeo({ title: `The Bible: all 66 books – ${APP_NAME}`, description: 'Every book of the Old and New Testament.', path: 'books/' });
         break;
       case 'plan':
-        break; // the plan screen sets its own title once the plan is loaded
+      case 'planDay':
+      case 'post':
+        break; // these screens set their own title once their content is loaded
       case 'newPlan':
         applySeo({ title: `New reading plan – ${APP_NAME}`, description: 'Make a Bible reading plan and share it.', path: 'plans/new/', noindex: true });
         break;
@@ -77,7 +81,7 @@ export default function App() {
   // A new page starts at the top (the reader places itself).
   useEffect(() => {
     if (route.name !== 'read') window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [route.name, route.name === 'books' ? route.book : route.name === 'plan' ? route.id : '']);
+  }, [route.name, route.name === 'books' ? route.book : route.name === 'plan' || route.name === 'post' ? route.id : route.name === 'planDay' ? `${route.id}/${route.day}` : '']);
 
   let screen;
   switch (route.name) {
@@ -99,6 +103,12 @@ export default function App() {
       break;
     case 'plan':
       screen = <PlanScreen key={route.id} id={route.id} />;
+      break;
+    case 'planDay':
+      screen = <PlanDay key={`${route.id}/${route.day}`} id={route.id} day={route.day} />;
+      break;
+    case 'post':
+      screen = <PostScreen key={route.id} id={route.id} />;
       break;
     case 'newPlan':
       screen = <NewPlan />;

@@ -1,6 +1,8 @@
-import { ChevronDown, ChevronLeft, ChevronRight, Home, Sparkles } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Home, PenLine, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { GuideBody, GuideLoading, ReadersNow } from '../components/Guide.tsx';
 import { PlanBanner } from '../components/PlanBanner.tsx';
+import { ThoughtSheet } from '../components/ThoughtSheet.tsx';
 import { TranslationChip } from '../components/TranslationPicker.tsx';
 import { ExplainSheet, VerseActions } from '../components/VerseActions.tsx';
 import { IconLink, TopBar } from '../components/ui.tsx';
@@ -9,8 +11,12 @@ import { BOOK_BY_CODE, BOOKS, bookIndex, refName } from '../data/books.ts';
 import { DEFAULT_TRANSLATION, TRANSLATION_BY_ID } from '../data/translations.ts';
 import { loadBook, loadChapterCounts, type BookText } from '../lib/bible.ts';
 import { useAiAvailable } from '../lib/ai.ts';
+import { hasStarted, isBot, markStarted, setChapterIntro, useChapterIntro } from '../lib/chapterIntro.ts';
+import { useCommunityAvailable } from '../lib/community.ts';
+import { useGuide, useGuidesAvailable, type GuideState } from '../lib/guide.ts';
 import { refOf, useHighlights } from '../lib/highlights.ts';
 import { setPlace } from '../lib/place.ts';
+import { useReadersNow } from '../lib/presence.ts';
 import { updatePrefs, usePrefs } from '../lib/prefs.ts';
 import { formatRef } from '../lib/refs.ts';
 import { applySeo, clip } from '../lib/seo.ts';
@@ -40,6 +46,21 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
   const ai = useAiAvailable();
   const [selected, setSelected] = useState<number[]>([]);
   const [explainChapter, setExplainChapter] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const community = useCommunityAvailable();
+  const readers = useReadersNow(book);
+  // The overview comes first, unless the reader turned it off, opened a particular verse, or already started this chapter.
+  const introOn = useChapterIntro();
+  const guidesOn = useGuidesAvailable();
+  const [startedKey, setStartedKey] = useState('');
+  const chapterKey = `${book}.${chapter}`;
+  const showIntro = introOn && guidesOn !== false && !(verse && verse > 1) && startedKey !== chapterKey && !hasStarted(book, chapter) && !isBot();
+  const guide = useGuide(book, chapter, undefined, undefined, showIntro && guidesOn === true);
+  const start = () => {
+    markStarted({ book, chapter });
+    setStartedKey(chapterKey);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  };
   const [state, setState] = useState<Loaded>({ key: '' });
   const [attempt, setAttempt] = useState(0);
   const box = useRef<HTMLDivElement>(null);
@@ -189,7 +210,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
     target ? (
       <a
         href={link(readPath(target.book, target.chapter))}
-        className={`flex min-h-12 items-center gap-1 rounded-full px-5 py-3 font-medium transition active:scale-[0.98] ${
+        className={`flex min-h-12 items-center gap-1 rounded-full px-4 py-3 font-medium transition active:scale-[0.98] sm:px-5 ${
           dir === 1 ? 'justify-end bg-accent text-on-accent shadow-sm hover:brightness-110' : 'bg-tonal text-on-tonal hover:brightness-95'
         }`}
       >
@@ -262,11 +283,22 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
               Choose a chapter
             </a>
           </p>
+        ) : showIntro ? (
+          <ChapterIntro
+            book={book}
+            chapter={chapter}
+            guide={guide}
+            readers={readers}
+            verseText={(v) => verses[v - 1] || undefined}
+            onStart={start}
+            onTurnOff={() => (setChapterIntro(false), start())}
+          />
         ) : (
           <>
             <h1 className="mb-2 text-center text-2xl font-semibold lg:text-3xl">
               {refName(book)} {chapter}
             </h1>
+            <ReadersNow count={readers} book={book} className="mb-3 justify-center" />
             <div className="mb-6 flex h-10 justify-center">
               {ai && (
                 <button
@@ -300,6 +332,17 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
             {!chosen && (
               <p className="mx-auto mt-6 max-w-[65ch] text-center text-sm text-muted">Tap a verse to highlight it{ai ? ' or ask what it means' : ''}.</p>
             )}
+            {community && verses.some(Boolean) && (
+              <div className="mx-auto mt-8 flex max-w-[65ch] justify-center">
+                <button
+                  onClick={() => setWriting(true)}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-4 text-sm font-medium transition hover:bg-tonal sm:px-5 sm:text-[15px]"
+                >
+                  <PenLine size={16} className="shrink-0 text-accent" />
+                  What did this chapter mean to you?
+                </button>
+              </div>
+            )}
             <PlanBanner key={`${book}.${chapter}`} book={book} chapter={chapter} />
             <nav className="mx-auto mt-10 grid max-w-[65ch] grid-cols-2 gap-3">
               {navButton(prev, -1)}
@@ -325,7 +368,8 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
           onClose={() => setExplainChapter(false)}
         />
       )}
-      {chosen && (
+      {writing && <ThoughtSheet book={book} chapter={chapter} translation={translation.id} onClose={() => setWriting(false)} />}
+      {chosen && !showIntro && (
         <VerseActions
           key={chosen.refs.join()}
           book={book}
@@ -340,6 +384,57 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
           onDone={() => setSelected([])}
         />
       )}
+    </div>
+  );
+}
+
+/** The short overview before a chapter: what is happening, the key verses and what they say together. */
+function ChapterIntro({
+  book,
+  chapter,
+  guide,
+  readers,
+  verseText,
+  onStart,
+  onTurnOff,
+}: {
+  book: string;
+  chapter: number;
+  guide: GuideState;
+  readers: number | null;
+  verseText: (v: number) => string | undefined;
+  onStart: () => void;
+  onTurnOff: () => void;
+}) {
+  const name = `${refName(book)} ${chapter}`;
+  return (
+    <div className="fade-in mx-auto max-w-2xl">
+      <p className="text-center text-xs font-semibold uppercase tracking-widest text-accent">Before you read</p>
+      <h1 className="mt-2 text-center text-2xl font-semibold lg:text-3xl">{name}</h1>
+      <ReadersNow count={readers} book={book} className="mt-3 justify-center" />
+      <div className="mt-6 rounded-[28px] bg-card p-5 sm:p-7">
+        {guide.guide ? (
+          <GuideBody guide={guide.guide} verseText={verseText} verseHref={(v) => link(readPath(book, chapter, v))} />
+        ) : guide.error ? (
+          <p className="text-subtle">The overview isn’t available right now. You can start reading straight away.</p>
+        ) : (
+          <GuideLoading>Preparing a short overview of {name}…</GuideLoading>
+        )}
+      </div>
+      <div className="sticky bottom-0 z-10 -mx-6 mt-4 bg-gradient-to-t from-page from-60% to-transparent px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-6">
+        <button
+          onClick={onStart}
+          className="mx-auto flex min-h-12 w-full max-w-sm items-center justify-center gap-2 rounded-full bg-accent px-6 text-base font-medium text-on-accent shadow-md transition hover:brightness-110 active:scale-[0.98]"
+        >
+          Start reading {name}
+          <ArrowRight size={18} />
+        </button>
+      </div>
+      <p className="mt-2 text-center">
+        <button onClick={onTurnOff} className="min-h-10 px-3 text-sm text-muted underline-offset-2 hover:text-ink hover:underline">
+          Go straight to the text from now on
+        </button>
+      </p>
     </div>
   );
 }
