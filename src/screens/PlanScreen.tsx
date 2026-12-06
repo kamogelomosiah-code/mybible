@@ -30,7 +30,7 @@ export function PlanScreen({ id }: { id: string }) {
           <ArrowLeft size={22} />
         </IconLink>
       }
-      title={<span className="text-base font-semibold">Reading plan</span>}
+      title={<span className="text-sm font-semibold sm:text-base">Reading plan</span>}
       right={
         plan && (
           <button
@@ -91,41 +91,20 @@ export function PlanScreen({ id }: { id: string }) {
           {daysText(total)}
           {plan.name ? ` · by ${plan.mine ? 'you' : plan.name}` : starter ? ` · from ${APP_NAME}` : ''}
         </p>
-        {plan.illustration && <PlanPicture name={plan.illustration} className="mb-6 aspect-[16/7] rounded-[28px]" />}
-        <h1 className="text-[1.8rem] font-semibold leading-tight tracking-tight sm:text-4xl">{plan.title}</h1>
-        {plan.description && <p className="mt-3 text-[15px] leading-relaxed text-subtle sm:text-base">{plan.description}</p>}
-        {plan.about && (
-          <section className="mt-6">
-            <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-accent">What it’s about</h2>
-            <p className="text-[16px] leading-relaxed">{plan.about}</p>
-          </section>
-        )}
-        {plan.helps && plan.helps.length > 0 && (
-          <section className="mt-6">
-            <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-accent">How it will help you</h2>
-            <ul className="space-y-2">
-              {plan.helps.map((h) => (
-                <li key={h} className="flex gap-3 text-[16px] leading-relaxed">
-                  <Check size={18} className="mt-1 shrink-0 text-accent" />
-                  {h}
-                </li>
-              ))}
-            </ul>
-            <p className="mt-4 text-sm text-subtle">Each day opens with a short guide: what is happening, the key verses, and what they mean together.</p>
-          </section>
-        )}
-        {shared === 'copied' && <p className="mt-3 text-sm font-medium text-accent">Link copied. Paste it anywhere to share this plan.</p>}
+        <h1 className="text-2xl font-semibold leading-tight tracking-tight sm:text-4xl">{plan.title}</h1>
+        {plan.description && <p className="mt-3 text-sm leading-relaxed text-subtle sm:text-base">{plan.description}</p>}
+        {shared === 'copied' && <p className="mt-3 text-xs font-medium text-accent sm:text-sm">Link copied. Paste it anywhere to share this plan.</p>}
 
         {!progress ? (
           <button
             onClick={() => startPlan(id)}
-            className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-accent text-base font-medium text-on-accent shadow-sm hover:brightness-110 sm:w-auto sm:px-8"
+            className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-accent text-sm font-medium text-on-accent shadow-sm hover:brightness-110 sm:w-auto sm:px-8 sm:text-base"
           >
             Start this plan
           </button>
         ) : (
           <section className="mt-6 rounded-[28px] bg-card p-5 sm:p-6">
-            <div className="mb-4 flex items-center justify-between gap-3 text-sm">
+            <div className="mb-4 flex items-center justify-between gap-3 text-xs sm:text-sm">
               <span className="font-medium">{finished ? 'Finished. Well done!' : `${done.size} of ${total} days read`}</span>
               <span className="text-muted">{Math.round((done.size / total) * 100)}%</span>
             </div>
@@ -133,13 +112,12 @@ export function PlanScreen({ id }: { id: string }) {
             {today && (
               <div className="mt-5">
                 <p className="text-xs font-semibold uppercase tracking-widest text-accent">Today · Day {today}</p>
-                <p className="mt-1 font-serif text-xl">{plan.dayTitles?.[today - 1] ?? dayLabel(plan.days[today - 1])}</p>
-                {plan.dayTitles?.[today - 1] && <p className="mt-0.5 text-sm text-subtle">{dayLabel(plan.days[today - 1])}</p>}
+                <p className="mt-1 font-serif text-lg sm:text-xl">{dayLabel(plan.days[today - 1])}</p>
                 <div className="mt-4 grid grid-cols-2 gap-2 sm:flex">
-                  <a href={dayHref(plan, today)} className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-accent px-5 font-medium text-on-accent shadow-sm hover:brightness-110">
-                    Open day {today} <ArrowRight size={16} />
+                  <a href={dayHref(plan, today)} className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-accent px-5 text-sm font-medium text-on-accent shadow-sm hover:brightness-110 sm:text-base">
+                    Read now <ArrowRight size={16} />
                   </a>
-                  <button onClick={() => setDayDone(id, today, true)} className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-tonal px-5 font-medium text-on-tonal hover:brightness-95">
+                  <button onClick={() => setDayDone(id, today, true)} className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-tonal px-5 text-sm font-medium text-on-tonal hover:brightness-95 sm:text-base">
                     <Check size={17} /> Mark as read
                   </button>
                 </div>
@@ -148,7 +126,7 @@ export function PlanScreen({ id }: { id: string }) {
           </section>
         )}
 
-        <h2 className="mb-2 mt-9 text-lg font-semibold">Every day</h2>
+        <h2 className="mb-2 mt-9 text-base font-semibold sm:text-lg">Every day</h2>
         <ol className="divide-y divide-line overflow-hidden rounded-3xl bg-card">
           {plan.days.map((day, i) => {
             const n = i + 1;
@@ -166,11 +144,8 @@ export function PlanScreen({ id }: { id: string }) {
                   {isDone && <Check size={16} strokeWidth={3} />}
                 </button>
                 <a href={dayHref(plan, n)} className="min-w-0 flex-1 py-1">
-                  <span className="block truncate text-xs font-medium text-muted">
-                    Day {n}
-                    {plan.dayTitles?.[i] ? ` · ${dayLabel(day)}` : ''}
-                  </span>
-                  <span className={`block truncate ${isDone ? 'text-subtle' : ''}`}>{plan.dayTitles?.[i] ?? dayLabel(day)}</span>
+                  <span className="block text-xs font-medium text-muted">Day {n}</span>
+                  <span className={`block truncate text-sm sm:text-base ${isDone ? 'text-subtle' : ''}`}>{dayLabel(day)}</span>
                 </a>
                 <ArrowRight size={16} className="shrink-0 text-muted" aria-hidden />
               </li>
@@ -181,42 +156,43 @@ export function PlanScreen({ id }: { id: string }) {
         <div className="mt-8 flex flex-wrap gap-2">
           <button
             onClick={async () => setShared(await sharePlanLink(plan, `${location.origin}${link(planPath(id))}`))}
-            className="inline-flex h-11 items-center gap-2 rounded-full bg-tonal px-5 font-medium text-on-tonal hover:brightness-95"
+            className="inline-flex h-11 items-center gap-2 rounded-full bg-tonal px-5 text-sm font-medium text-on-tonal hover:brightness-95 sm:text-base"
           >
             <Link2 size={17} /> {shared === 'copied' ? 'Link copied' : 'Share this plan'}
           </button>
           {progress &&
             (confirm === 'stop' ? (
               <span className="inline-flex items-center gap-1">
-                <button onClick={() => setConfirm('')} className="h-11 rounded-full px-4 hover:bg-tonal">
+                <button onClick={() => setConfirm('')} className="h-11 rounded-full px-4 text-sm hover:bg-tonal sm:text-base">
                   Keep going
                 </button>
-                <button onClick={() => (stopPlan(id), setConfirm(''))} className="h-11 rounded-full bg-[#b3261e] px-4 font-medium text-white">
+                <button onClick={() => (stopPlan(id), setConfirm(''))} className="h-11 rounded-full bg-[#b3261e] px-4 text-sm font-medium text-white sm:text-base">
                   Stop and clear progress
                 </button>
               </span>
             ) : (
-              <button onClick={() => setConfirm('stop')} className="h-11 rounded-full px-5 font-medium text-subtle hover:bg-tonal">
+              <button onClick={() => setConfirm('stop')} className="h-11 rounded-full px-5 text-sm font-medium text-subtle hover:bg-tonal sm:text-base">
                 Stop plan
               </button>
             ))}
           {plan.mine &&
             (confirm === 'delete' ? (
               <span className="inline-flex items-center gap-1">
-                <button onClick={() => setConfirm('')} className="h-11 rounded-full px-4 hover:bg-tonal">
+                <button onClick={() => setConfirm('')} className="h-11 rounded-full px-4 text-sm hover:bg-tonal sm:text-base">
                   Keep it
                 </button>
-                <button onClick={remove} className="h-11 rounded-full bg-[#b3261e] px-4 font-medium text-white">
+                <button onClick={remove} className="h-11 rounded-full bg-[#b3261e] px-4 text-sm font-medium text-white sm:text-base">
                   Remove for everyone
                 </button>
               </span>
             ) : (
-              <button onClick={() => setConfirm('delete')} className="inline-flex h-11 items-center gap-1.5 rounded-full px-5 font-medium text-subtle hover:bg-tonal">
+              <button onClick={() => setConfirm('delete')} className="inline-flex h-11 items-center gap-1.5 rounded-full px-5 text-sm font-medium text-subtle hover:bg-tonal sm:text-base">
                 <Trash2 size={16} /> Remove my plan
               </button>
             ))}
         </div>
         {problem && <p className="mt-3 text-sm font-medium text-[#b3261e] dark:text-[#f2b8b5]">{problem}</p>}
+        <div aria-hidden="true" className="mt-8 min-h-[100px] w-full sm:min-h-[90px]" />
       </main>
     </div>
   );
