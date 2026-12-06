@@ -25,10 +25,11 @@ test('day of year counts from 1 and handles leap years', () => {
   assert.equal(dayOfYear(new Date(2026, 2, 1)), 60);
 });
 
-test('pickForDay is stable within a day and wraps around', () => {
-  const items = Array.from({ length: 365 }, (_, i) => i);
-  assert.equal(pickForDay(items, new Date(2026, 0, 1, 6)), pickForDay(items, new Date(2026, 0, 1, 22)));
-  assert.equal(pickForDay(items, new Date(2026, 0, 1)), 0);
-  assert.equal(pickForDay(items, new Date(2026, 11, 31)), 364);
-  assert.equal(pickForDay(items, new Date(2028, 11, 31)), 0);
+test('pickForDay is stable within a day and covers leap day without a repeat', () => {
+  const items = Array.from({ length: 366 }, (_, i) => i);
+  assert.equal(pickForDay(items, new Date(Date.UTC(2026, 0, 1, 6))), pickForDay(items, new Date(Date.UTC(2026, 0, 1, 22))));
+  assert.equal(pickForDay(items, new Date(Date.UTC(2026, 0, 1))), 0);
+  assert.equal(pickForDay(items, new Date(Date.UTC(2026, 11, 31))), 364);
+  assert.equal(pickForDay(items, new Date(Date.UTC(2028, 1, 29))), 59);
+  assert.equal(pickForDay(items, new Date(Date.UTC(2028, 11, 31))), 365);
 });

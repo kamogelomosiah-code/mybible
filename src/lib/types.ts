@@ -1,10 +1,13 @@
 export type TextSize = 'small' | 'medium' | 'large';
 export type Theme = 'light' | 'dark';
+export const ACCENT_THEME_IDS = ['earth', 'ocean', 'forest', 'rose', 'violet', 'amber'] as const;
+export type AccentTheme = (typeof ACCENT_THEME_IDS)[number];
 
 /** Reader settings. `updatedAt` is 0 until the user changes something, so a synced copy always wins over untouched defaults. */
 export interface Prefs {
   textSize: TextSize;
   theme: Theme;
+  accentTheme: AccentTheme;
   name: string;
   /** Bible translation id (folder under public/bibles). */
   translation: string;
@@ -29,6 +32,7 @@ export interface Profile {
   updatedAt?: number;
   textSize?: TextSize;
   theme?: Theme;
+  accentTheme?: AccentTheme;
   translation?: string;
   /** When settings were last changed. */
   prefsUpdatedAt?: number;

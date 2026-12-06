@@ -1,7 +1,8 @@
-import { BookOpenCheck, ChevronDown, ChevronLeft, ChevronRight, Home } from 'lucide-react';
+import { ArrowRight, Bookmark, BookmarkCheck, BookOpenCheck, ChevronDown, ChevronLeft, ChevronRight, Home, Languages, PenLine } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GuideBody, GuideLoading, ReadersNow } from '../components/Guide.tsx';
 import { PlanBanner } from '../components/PlanBanner.tsx';
+import { PageTranslation } from '../components/PageTranslation.tsx';
 import { ThoughtSheet } from '../components/ThoughtSheet.tsx';
 import { TranslationChip } from '../components/TranslationPicker.tsx';
 import { ExplainSheet, VerseActions } from '../components/VerseActions.tsx';
@@ -11,6 +12,7 @@ import { BOOK_BY_CODE, BOOKS, bookIndex, refName } from '../data/books.ts';
 import { DEFAULT_TRANSLATION, TRANSLATION_BY_ID } from '../data/translations.ts';
 import { loadBook, loadChapterCounts, type BookText } from '../lib/bible.ts';
 import { useAiAvailable } from '../lib/ai.ts';
+import { usePageTranslationAvailable } from '../lib/pageTranslation.ts';
 import { hasStarted, isBot, markStarted, setChapterIntro, useChapterIntro } from '../lib/chapterIntro.ts';
 import { useCommunityAvailable } from '../lib/community.ts';
 import { useGuide, useGuidesAvailable, type GuideState } from '../lib/guide.ts';
@@ -44,8 +46,12 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
   const translation = TRANSLATION_BY_ID[translationId];
   const highlights = useHighlights().items;
   const ai = useAiAvailable();
+  const pageTranslationAvailable = usePageTranslationAvailable();
   const [selected, setSelected] = useState<number[]>([]);
+  const [readingVerse, setReadingVerse] = useState(verse ?? 1);
+  const [placeSaved, setPlaceSaved] = useState(false);
   const [explainChapter, setExplainChapter] = useState(false);
+  const [translateChapter, setTranslateChapter] = useState(false);
   const [writing, setWriting] = useState(false);
   const community = useCommunityAvailable();
   const readers = useReadersNow(book);
@@ -83,6 +89,12 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
 
   // A new chapter starts with nothing chosen.
   useEffect(() => setSelected([]), [book, chapter, translationId]);
+  useEffect(() => {
+    setReadingVerse(verse ?? 1);
+    setPlaceSaved(false);
+  }, [book, chapter, verse]);
+  useEffect(() => setPlaceSaved(false), [readingVerse]);
+  useEffect(() => setTranslateChapter(false), [book, chapter]);
 
   const current = state.key === key ? state : { key };
   const verses = current.text?.[chapter - 1];
@@ -133,6 +145,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
           break;
         }
       }
+      setReadingVerse(top);
       setPlace({ book, chapter, verse: top });
       clearTimeout(urlTimer); // browsers limit how often the address may change
       urlTimer = setTimeout(() => replacePath(readPath(book, chapter, top)), 600);
@@ -247,7 +260,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
         }
         right={<TranslationChip compact />}
       />
-      <main className="mx-auto max-w-3xl px-6 pt-8 lg:pt-14">
+      <main className="mx-auto max-w-3xl px-4 pt-6 sm:px-6 sm:pt-8 lg:pt-14">
         {current.failed ? (
           <div className="mx-auto max-w-md rounded-3xl bg-card p-6 text-center">
             <p className="mb-4">This chapter didn’t load. Check your connection.</p>
@@ -300,16 +313,37 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
               {refName(book)} {chapter}
             </h1>
             <ReadersNow count={readers} book={book} className="mb-3 justify-center" />
-            <div className="mb-6 flex h-10 justify-center">
+            <div className="mb-6 flex flex-wrap justify-center gap-2">
               {ai && (
                 <button
                   onClick={() => setExplainChapter(true)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-line px-4 text-sm font-medium text-accent transition hover:bg-tonal"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-line px-4 text-sm font-medium text-accent transition hover:bg-tonal"
                 >
                   <BookOpenCheck size={15} />
                   Ask about this chapter
                 </button>
               )}
+              {pageTranslationAvailable && (
+                <button
+                  onClick={() => setTranslateChapter(true)}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-line px-4 text-sm font-medium text-accent transition hover:bg-tonal"
+                >
+                  <Languages size={15} />
+                  Translate chapter
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  setPlace({ book, chapter, verse: readingVerse });
+                  setPlaceSaved(true);
+                }}
+                aria-live="polite"
+                aria-pressed={placeSaved}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-line px-4 text-sm font-medium text-accent transition hover:bg-tonal"
+              >
+                {placeSaved ? <BookmarkCheck size={15} /> : <Bookmark size={15} />}
+                {placeSaved ? `Saved ${refName(book)} ${chapter}:${readingVerse}` : 'Save my place'}
+              </button>
             </div>
             {!verses.some(Boolean) && <p className="text-center text-subtle">This chapter is missing from {translation.name}.</p>}
             <div ref={box} lang={translation.lang} dir={translation.dir} className="scripture">
@@ -366,6 +400,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
           onClose={() => setExplainChapter(false)}
         />
       )}
+      {translateChapter && verses && <PageTranslation reference={`${refName(book)} ${chapter}`} text={chapterText} onClose={() => setTranslateChapter(false)} />}
       {writing && <ThoughtSheet book={book} chapter={chapter} translation={translation.id} onClose={() => setWriting(false)} />}
       {chosen && !showIntro && (
         <VerseActions

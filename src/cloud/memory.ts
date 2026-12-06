@@ -36,7 +36,7 @@ export function createMemoryCloud(): Cloud {
   const emit = () => listeners.forEach((cb) => cb(current()));
 
   return {
-    capabilities: { email: true },
+    capabilities: { email: true, google: false },
     onUser(cb) {
       listeners.add(cb);
       queueMicrotask(() => cb(current()));
@@ -59,6 +59,9 @@ export function createMemoryCloud(): Cloud {
       if (!u || u.password !== password) fail('auth/invalid-credential');
       write(SESSION, key);
       emit();
+    },
+    async signInWithGoogle(): Promise<CloudUser> {
+      return fail('auth/google-not-configured');
     },
     async signOut() {
       localStorage.removeItem(SESSION);

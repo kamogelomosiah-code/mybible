@@ -5,7 +5,7 @@ import { createApi } from './api.mjs';
 import { createMasterApi } from './masterapi.mjs';
 import { createMockMasterApi } from './mockMasterApi.mjs';
 
-let mock, kvServer, site, base, clock;
+let mock, kvServer, site, base, clock, translatedInputs, translationFailure;
 
 const listen = (server) => new Promise((r) => server.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${server.address().port}`)));
 
@@ -16,7 +16,34 @@ before(async () => {
   clock = Date.now();
   const master = createMasterApi({ url: kvUrl, key: 'k', resetPath: '/auth/reset-password' });
   const bibleText = (b, c) => (b === 'PSA' && c === 23 ? ['The LORD is my shepherd; I shall not want.', 'He makes me lie down in green pastures.'] : null);
-  const api = createApi({ master, bibleText, allowedOrigins: ['https://pages.example.org'], ipLimit: 1000, now: () => clock, log: { warn() {}, error() {} } });
+  const verifyGoogleToken = async (credential) => {
+    if (credential === 'valid-google-credential') {
+      return { sub: 'google-sub-123', email: 'google@example.com', email_verified: true, name: 'Google Reader' };
+    }
+    if (credential === 'unverified-google-credential') {
+      return { sub: 'google-sub-123', email: 'google@example.com', email_verified: false, name: 'Google Reader' };
+    }
+    throw Object.assign(new Error('Invalid Google token'), { code: 'google/invalid-token' });
+  };
+  translatedInputs = [];
+  const translator = {
+    getTargetLanguages: async () => [{ code: 'AF', name: 'Afrikaans' }, { code: 'EN-US', name: 'English (American)' }],
+    translateText: async (text, source, target) => {
+      translatedInputs.push({ text, source, target });
+      if (translationFailure) throw translationFailure;
+      return { text: `translated: ${text}` };
+    },
+  };
+  const api = createApi({
+    master,
+    bibleText,
+    verifyGoogleToken,
+    translator,
+    allowedOrigins: ['https://pages.example.org'],
+    ipLimit: 1000,
+    now: () => clock,
+    log: { warn() {}, error() {} },
+  });
   site = createServer(async (req, res) => {
     if (!(await api(req, res))) res.writeHead(404).end();
   });
@@ -45,8 +72,82 @@ const signUp = async (email = fresh(), password = 'correct horse') => {
   assert.equal(r.status, 200, JSON.stringify(r.body));
   return { email, password, token: r.body.token, uid: r.body.user.uid };
 };
-test('health says accounts are on and whether password reset works', async () => {
-  assert.deepEqual((await call('GET', '/api/health')).body, { ok: true, accounts: true, email: true, ai: true, community: true, plans: true, guides: true, presence: true, likes: true });
+test('health says accounts and Google sign-in are on and whether password reset works', async () => {
+  assert.deepEqual((await call('GET', '/api/health')).body, { ok: true, accounts: true, email: true, googleAuth: true, ai: true, community: true, plans: true, guides: true, presence: true, likes: true, deeplTranslation: true });
+});
+
+test('page translation lists only requested languages DeepL supports and translates only submitted chapter text', async () => {
+  const options = await call('GET', '/api/translation/languages');
+  assert.equal(options.status, 200);
+  assert.deepEqual(options.body.languages.map(({ id, name }) => ({ id, name })), [
+    { id: 'af', name: 'Afrikaans' },
+    { id: 'en', name: 'English' },
+  ]);
+  assert.deepEqual(options.body.unsupported, ['isiZulu', 'isiXhosa', 'Sepedi', 'Setswana', 'Sesotho']);
+
+  const result = await call('POST', '/api/translation/page', { text: 'Only this chapter', language: 'af' });
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body, { translation: 'translated: Only this chapter', language: 'af' });
+  assert.deepEqual(translatedInputs.at(-1), { text: 'Only this chapter', source: null, target: 'AF' });
+});
+
+test('page translation rejects unsupported languages and oversized text before calling DeepL', async () => {
+  const count = translatedInputs.length;
+  assert.equal((await call('POST', '/api/translation/page', { text: 'Bible text', language: 'zu' })).body.error.code, 'translation/unsupported-language');
+  assert.equal((await call('POST', '/api/translation/page', { text: 'x'.repeat(30_001), language: 'af' })).body.error.code, 'translation/invalid-text');
+  assert.equal(translatedInputs.length, count);
+});
+
+test('page translation reports DeepL quota errors clearly', async () => {
+  translationFailure = Object.assign(new Error('Quota exhausted'), { httpStatusCode: 456 });
+  const result = await call('POST', '/api/translation/page', { text: 'Bible text', language: 'af' });
+  translationFailure = null;
+  assert.equal(result.status, 503);
+  assert.equal(result.body.error.code, 'translation/quota-reached');
+});
+
+test('DeepL translation works without MasterAPI and allows the configured static-site origin', async (t) => {
+  const api = createApi({
+    translator: {
+      getTargetLanguages: async () => [{ code: 'AF', name: 'Afrikaans' }],
+      translateText: async (text) => ({ text: `translated: ${text}` }),
+    },
+    allowedOrigins: ['https://pages.example.org'],
+  });
+  const standalone = createServer(async (req, res) => {
+    if (!(await api(req, res))) res.writeHead(404).end();
+  });
+  const standaloneBase = await listen(standalone);
+  t.after(() => standalone.close());
+
+  const health = await fetch(`${standaloneBase}/api/health`).then((res) => res.json());
+  assert.equal(health.accounts, false);
+  assert.equal(health.deeplTranslation, true);
+  const languages = await fetch(`${standaloneBase}/api/translation/languages`, { headers: { origin: 'https://pages.example.org' } });
+  assert.equal(languages.headers.get('access-control-allow-origin'), 'https://pages.example.org');
+  assert.deepEqual((await languages.json()).languages.map(({ id }) => id), ['af']);
+});
+
+test('Google ID tokens create persistent app sessions which authorize profiles and can be signed out', async () => {
+  const login = await call('POST', '/api/auth/google', { credential: 'valid-google-credential' });
+  assert.equal(login.status, 200, JSON.stringify(login.body));
+  assert.equal(login.body.user.email, 'google@example.com');
+  assert.match(login.body.user.uid, /^google_/);
+  assert.equal(login.body.user.name, 'Google Reader');
+  const me = await call('GET', '/api/auth/me', null, { token: login.body.token });
+  assert.deepEqual(me.body.user, login.body.user);
+  const profile = await call('PUT', '/api/profile', { name: 'Google Reader' }, { token: login.body.token });
+  assert.equal(profile.status, 200);
+  const again = await call('POST', '/api/auth/google', { credential: 'valid-google-credential' });
+  assert.equal(again.body.user.uid, login.body.user.uid);
+  assert.equal((await call('POST', '/api/auth/signout', null, { token: login.body.token })).status, 200);
+  assert.equal((await call('GET', '/api/auth/me', null, { token: login.body.token })).status, 401);
+});
+
+test('Google auth rejects invalid credentials and unverified email claims', async () => {
+  assert.equal((await call('POST', '/api/auth/google', { credential: 'invalid-google-credential' })).status, 401);
+  assert.equal((await call('POST', '/api/auth/google', { credential: 'unverified-google-credential' })).body.error.code, 'auth/unverified-google-account');
+  assert.equal((await call('POST', '/api/auth/google', { credential: 'short' })).status, 400);
 });
 
 test('sign up returns a session; the password itself is never stored by this app', async () => {
@@ -87,8 +188,8 @@ test('profile: starts empty, merges updates, and belongs to one user', async () 
   const b = await signUp();
   assert.deepEqual((await call('GET', '/api/profile', null, { token: a.token })).body.profile, {});
   await call('PUT', '/api/profile', { name: 'Nadine', lastBook: 'JHN', lastChapter: 3, lastVerse: 16, updatedAt: 1000 }, { token: a.token });
-  const put = await call('PUT', '/api/profile', { textSize: 'large', theme: 'dark', prefsUpdatedAt: 2000 }, { token: a.token });
-  assert.deepEqual(put.body.profile, { name: 'Nadine', lastBook: 'JHN', lastChapter: 3, lastVerse: 16, updatedAt: 1000, textSize: 'large', theme: 'dark', prefsUpdatedAt: 2000 });
+  const put = await call('PUT', '/api/profile', { textSize: 'large', theme: 'dark', accentTheme: 'ocean', prefsUpdatedAt: 2000 }, { token: a.token });
+  assert.deepEqual(put.body.profile, { name: 'Nadine', lastBook: 'JHN', lastChapter: 3, lastVerse: 16, updatedAt: 1000, textSize: 'large', theme: 'dark', accentTheme: 'ocean', prefsUpdatedAt: 2000 });
   assert.deepEqual((await call('GET', '/api/profile', null, { token: a.token })).body.profile, put.body.profile);
   assert.deepEqual((await call('GET', '/api/profile', null, { token: b.token })).body.profile, {});
   assert.equal((await call('GET', '/api/profile')).status, 401);
@@ -98,7 +199,7 @@ test('profile: starts empty, merges updates, and belongs to one user', async () 
 test('profile: bad values and unknown fields are refused', async () => {
   const a = await signUp();
   const put = (body) => call('PUT', '/api/profile', body, { token: a.token });
-  for (const bad of [{ admin: true }, { name: 'x'.repeat(41) }, { lastBook: 'john' }, { lastChapter: 0 }, { lastChapter: 1.5 }, { lastVerse: 999 }, { textSize: 'huge' }, { theme: 'blue' }, { updatedAt: 'now' }, { updatedAt: -1 }]) {
+  for (const bad of [{ admin: true }, { name: 'x'.repeat(41) }, { lastBook: 'john' }, { lastChapter: 0 }, { lastChapter: 1.5 }, { lastVerse: 999 }, { textSize: 'huge' }, { theme: 'blue' }, { accentTheme: 'neon' }, { updatedAt: 'now' }, { updatedAt: -1 }]) {
     assert.equal((await put(bad)).status, 400, JSON.stringify(bad));
   }
   const far = await put({ updatedAt: clock + 10 * 24 * 3600_000 });
@@ -167,8 +268,9 @@ test('when MasterAPI is unreachable the app gets a clear 502, not a crash', asyn
 test('profile: translation and highlights are saved; bad highlights are refused', async () => {
   const a = await signUp();
   const put = (body) => call('PUT', '/api/profile', body, { token: a.token });
-  const ok = await put({ translation: 'KJV', highlights: { 'JHN.3.16': 'yellow', 'PSA.23.1': 'green' }, highlightsUpdatedAt: 5 });
+  const ok = await put({ translation: 'KJV', accentTheme: 'forest', highlights: { 'JHN.3.16': 'yellow', 'PSA.23.1': 'green' }, highlightsUpdatedAt: 5 });
   assert.equal(ok.status, 200);
+  assert.equal(ok.body.profile.accentTheme, 'forest');
   assert.deepEqual(ok.body.profile.highlights, { 'JHN.3.16': 'yellow', 'PSA.23.1': 'green' });
   for (const bad of [{ highlights: { 'john 3': 'yellow' } }, { highlights: { 'JHN.3.16': 'purple' } }, { highlights: [] }, { translation: '../x' }]) {
     assert.equal((await put(bad)).status, 400, JSON.stringify(bad));
@@ -206,13 +308,13 @@ test('AI: answers the reader’s own question', async () => {
   assert.match(events.filter((e) => e.delta).map((e) => e.delta).join(''), /Who is speaking here\?/);
 });
 
-test('AI: receives full chapter context, translates selected text, and caches the global daily choice', async () => {
+test('AI: receives full chapter context and translates selected text', async () => {
   const prompts = [];
   const ai = {
     async stream({ prompt }) {
       prompts.push(prompt);
       return (async function* () {
-        yield prompt.startsWith('Choose the most helpful verse') ? '1' : 'A clear explanation.';
+        yield 'A clear explanation.';
       })();
     },
   };
@@ -249,11 +351,28 @@ test('AI: receives full chapter context, translates selected text, and caches th
     assert.equal(translateRes.status, 200);
     assert.match(prompts[1], /Translate this Bible passage into French/);
 
-    const first = await fetch(`${url}/api/verse-of-day`);
-    const second = await fetch(`${url}/api/verse-of-day`);
-    assert.deepEqual((await first.json()).verse, { book: 'JHN', chapter: 3, verse: 16, text: 'For God so loved the world.' });
-    assert.deepEqual((await second.json()).verse, { book: 'JHN', chapter: 3, verse: 16, text: 'For God so loved the world.' });
-    assert.equal(prompts.filter((prompt) => prompt.startsWith('Choose the most helpful verse')).length, 1);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('daily verse stays the same during a UTC day and advances to a unique scheduled verse', async () => {
+  let time = Date.parse('2026-03-01T23:59:00Z');
+  const verses = [
+    { book: 'JHN', chapter: 3, verse: 16, text: 'For God so loved the world.' },
+    { book: 'PSA', chapter: 23, verse: 1, text: 'The LORD is my shepherd.' },
+  ];
+  const master = createMasterApi({ url: `http://127.0.0.1:${kvServer.address().port}`, key: 'k' });
+  const api = createApi({ master, dailyVerses: verses, now: () => time, log: { warn() {}, error() {} } });
+  const server = createServer((req, res) => api(req, res));
+  const url = await listen(server);
+  try {
+    const first = await (await fetch(`${url}/api/verse-of-day`)).json();
+    const sameDay = await (await fetch(`${url}/api/verse-of-day`)).json();
+    time += 60_000;
+    const nextDay = await (await fetch(`${url}/api/verse-of-day`)).json();
+    assert.deepEqual(first.verse, sameDay.verse);
+    assert.notDeepEqual(first.verse, nextDay.verse);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

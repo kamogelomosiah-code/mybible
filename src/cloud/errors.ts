@@ -18,6 +18,11 @@ export function friendlyAuthError(error: unknown): string {
       return 'Too many tries. Please wait a few minutes';
     case 'auth/network-request-failed':
       return 'No connection. Check your internet and try again';
+    case 'auth/invalid-google-credential':
+    case 'auth/unverified-google-account':
+      return 'Google sign-in could not be verified. Please try again';
+    case 'auth/google-not-configured':
+      return 'Google sign-in is not set up for this site yet';
     case 'auth/invalid-action-code':
       return 'That code is wrong or has expired';
     case 'email/not-configured':

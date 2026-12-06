@@ -3,6 +3,8 @@
 //   GET  /api/health                health and what is switched on
 //   POST /api/auth/signup           { email, password }                 -> { token, user }
 //   POST /api/auth/signin           { email, password }                 -> { token, user }
+//   POST /api/auth/google           { credential }                       -> { token, user }
+//   POST /api/auth/signout          (Bearer token)                       -> { ok }
 //   GET  /api/auth/me               (Bearer token)                      -> { user }
 //   POST /api/auth/reset            { email }                           -> { ok }   (MasterAPI emails a 6-digit code)
 //   POST /api/auth/reset/confirm    { email, code, password }           -> { token, user }
@@ -20,7 +22,7 @@
 //   GET  /api/guide?book=JHN&chapter=3[&from=1&to=21]  chapter overview + key verses (AI, saved once) -> { guide }
 //   POST /api/presence              { id, book }                        -> { count } readers of that book right now
 //   POST /api/ai/explain            { kind, reference, text, ... }      -> stream of { delta } … { done }  (OpenRouter or Gemini when their key is set)
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { MasterError } from './masterapi.mjs';
 import { createGuides } from './guides.mjs';
 import { aiCheck, isVulgar, nameProblem, publicName } from './moderation.mjs';
@@ -39,8 +41,9 @@ const MAX_BODY = 256 * 1024; // highlights can be a few thousand entries
 const MAX_HIGHLIGHTS = 5000;
 
 const AI_SYSTEM =
-  'You help everyday readers understand the Bible. Be short and straight to the point: answer in at most three short sentences (under 70 words), ' +
-  'in plain, warm English. Explain the selected passage in the context of the whole chapter. Where useful, connect it to ordinary life with a clear, familiar metaphor. ' +
+  'You help everyday readers understand the Bible. Use simple everyday English that a 12-year-old can follow. Prefer short, familiar words and sentences. ' +
+  'Explain any Bible or church term in everyday language. Avoid formal, academic, technical, or rare words. Be short and straight to the point: answer in at most three short sentences (under 70 words). ' +
+  'Explain the selected passage in the context of the whole chapter. Where useful, connect it to ordinary life with a clear, familiar metaphor. ' +
   'Start with the answer itself: no greeting, no "Great question", no repeating the question or the verse, no summary at the end. ' +
   'No headings or lists unless asked. Stay faithful to the text and to mainstream Christian scholarship; if traditions differ, say so in a few words. ' +
   'Do not invent quotes, dates or facts. Do not preach or pressure. Name another passage (book chapter:verse) only when it really helps.';
@@ -135,6 +138,10 @@ export function cleanProfile(input, now = Date.now()) {
         if (!['light', 'dark'].includes(v)) throw bad(k);
         out.theme = v;
         break;
+      case 'accentTheme':
+        if (!['earth', 'ocean', 'forest', 'rose', 'violet', 'amber'].includes(v)) throw bad(k);
+        out.accentTheme = v;
+        break;
       default:
         throw new HttpError(400, 'profile/invalid', `Unknown field ${k}`);
     }
@@ -143,9 +150,11 @@ export function cleanProfile(input, now = Date.now()) {
 }
 
 export function createApi({
-  master,
-  ai = { name: 'masterapi', stream: (o) => master.aiStream(o) },
+  master = null,
+  ai = master ? { name: 'masterapi', stream: (o) => master.aiStream(o) } : null,
+  translator = null,
   dailyVerses = [],
+  verifyGoogleToken = null,
   allowedOrigins = [],
   /** (book, chapter) => array of verse texts (BSB), used to write chapter guides. */
   bibleText = () => null,
@@ -154,6 +163,7 @@ export function createApi({
   trustProxy = false,
   ipLimit = 40,
   aiLimit = 30,
+  translationLimit = 15,
   now = () => Date.now(),
   log = console,
 }) {
@@ -166,7 +176,9 @@ export function createApi({
   const resetPerIp = createLimiter(10, 60 * MINUTE, now);
   const codeTries = createLimiter(5, 15 * MINUTE, now);
   const aiPerIp = createLimiter(aiLimit, 60 * MINUTE, now);
+  const translationPerIp = createLimiter(translationLimit, 60 * MINUTE, now);
   const dailyVerseFlights = new Map();
+  let translationLanguagesCache = null;
   const postsPerUser = createLimiter(10, 60 * MINUTE, now);
   const plansPerUser = createLimiter(10, 60 * MINUTE, now);
   const guidesPerIp = createLimiter(40, 60 * MINUTE, now);
@@ -176,7 +188,7 @@ export function createApi({
   const presence = createPresence({ now });
 
   const uidOf = (u) => String(u.id ?? u._id ?? u.uid ?? sha256(normalizeEmail(u.email)));
-  const publicUser = (u) => ({ uid: uidOf(u), email: normalizeEmail(u.email) });
+  const publicUser = (u) => ({ uid: uidOf(u), email: normalizeEmail(u.email), ...(typeof u.name === 'string' && u.name ? { name: u.name } : {}) });
 
   const checkPasswordRule = (password) => {
     if (typeof password !== 'string' || password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) {
@@ -199,9 +211,18 @@ export function createApi({
 
   async function requireUser(req) {
     const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
-    const user = m ? await master.me(m[1]) : null;
+    const user = m ? await userForToken(m[1]) : null;
     if (!user) throw new HttpError(401, 'auth/unauthenticated', 'Please sign in again');
     return user;
+  }
+
+  async function userForToken(token) {
+    if (token.startsWith('g_')) {
+      const session = await master.kvGet(`bible-google-session-${sha256(token)}`);
+      if (!session || !Number.isFinite(session.expiresAt) || session.expiresAt <= now()) return null;
+      return { id: session.uid, email: session.email, name: session.name };
+    }
+    return master.me(token);
   }
 
   function clientIp(req) {
@@ -235,7 +256,106 @@ export function createApi({
   }
 
   const routes = {
-    'GET /api/health': async () => ({ ok: true, accounts: true, email: master.canResetPassword, ai: true, community: true, plans: true, guides: true, presence: true, likes: true }),
+    'GET /api/health': async () => ({
+      ok: true,
+      accounts: Boolean(master),
+      email: Boolean(master?.canResetPassword),
+      googleAuth: Boolean(verifyGoogleToken),
+      ai: Boolean(master && ai),
+      community: Boolean(master),
+      plans: Boolean(master),
+      guides: Boolean(master),
+      presence: Boolean(master),
+      likes: Boolean(master),
+      deeplTranslation: Boolean(translator),
+    }),
+    'GET /api/translation/languages': async () => {
+      if (!translator) throw new HttpError(503, 'translation/not-configured', 'Page translation is not set up on this site');
+      if (translationLanguagesCache && translationLanguagesCache.expiresAt > now()) return translationLanguagesCache.value;
+      const targets = await translator.getTargetLanguages();
+      const available = new Map(targets.map(({ code }) => [String(code).toUpperCase(), code]));
+      const requested = [
+        { id: 'zu', name: 'isiZulu', codes: ['ZU'] },
+        { id: 'xh', name: 'isiXhosa', codes: ['XH'] },
+        { id: 'af', name: 'Afrikaans', codes: ['AF'] },
+        { id: 'nso', name: 'Sepedi', codes: ['NSO'] },
+        { id: 'en', name: 'English', codes: ['EN-US', 'EN-GB', 'EN'] },
+        { id: 'tn', name: 'Setswana', codes: ['TN'] },
+        { id: 'st', name: 'Sesotho', codes: ['ST'] },
+      ];
+      const languages = [];
+      const unsupported = [];
+      for (const language of requested) {
+        const code = language.codes.map((candidate) => available.get(candidate)).find(Boolean);
+        if (code) languages.push({ id: language.id, name: language.name, code });
+        else unsupported.push(language.name);
+      }
+      const value = { languages, unsupported };
+      translationLanguagesCache = { value, expiresAt: now() + 60 * MINUTE };
+      return value;
+    },
+    'POST /api/translation/page': async (req, body) => {
+      if (!translator) throw new HttpError(503, 'translation/not-configured', 'Page translation is not set up on this site');
+      if (typeof body.text !== 'string' || !body.text.trim() || body.text.length > 30_000) {
+        throw new HttpError(400, 'translation/invalid-text', 'Choose a page with text under 30,000 characters');
+      }
+      if (typeof body.language !== 'string') throw new HttpError(400, 'translation/unsupported-language', 'Choose a supported language');
+      if (!translationPerIp.hit(clientIp(req))) throw new HttpError(429, 'translation/too-many', 'Too many translation requests. Try again later');
+      const { languages } = await routes['GET /api/translation/languages']();
+      const language = languages.find(({ id }) => id === body.language);
+      if (!language) throw new HttpError(400, 'translation/unsupported-language', 'This language is not supported by DeepL');
+      try {
+        const result = await translator.translateText(body.text, null, language.code);
+        return { translation: result.text, language: language.id };
+      } catch (error) {
+        log.error('[translation]', error);
+        if (error?.httpStatusCode === 456) throw new HttpError(503, 'translation/quota-reached', 'The translation service has reached its current usage limit');
+        if (error?.httpStatusCode === 429) throw new HttpError(503, 'translation/busy', 'The translation service is busy. Try again shortly');
+        throw new HttpError(502, 'translation/unavailable', 'This page could not be translated right now. Try again shortly');
+      }
+    },
+
+    'POST /api/auth/google': async (_req, body) => {
+      if (!verifyGoogleToken) throw new HttpError(503, 'auth/google-not-configured', 'Google sign-in is not set up on this site');
+      if (typeof body.credential !== 'string' || body.credential.length < 20 || body.credential.length > 16_384) {
+        throw new HttpError(400, 'auth/google-credential-required', 'A Google sign-in credential is required');
+      }
+      let claims;
+      try {
+        claims = await verifyGoogleToken(body.credential);
+      } catch (error) {
+        if (error?.code === 'google/invalid-token') {
+          throw new HttpError(401, 'auth/invalid-google-credential', 'Google sign-in could not be verified. Please try again');
+        }
+        throw error;
+      }
+      const email = normalizeEmail(claims?.email);
+      if (typeof claims?.sub !== 'string' || !claims.sub || !validEmail(email) || claims.email_verified !== true) {
+        throw new HttpError(401, 'auth/unverified-google-account', 'Use a Google account with a verified email address');
+      }
+
+      const userKey = `bible-google-user-${sha256(claims.sub)}`;
+      const previous = await master.kvGet(userKey);
+      const generatedUid = `google_${sha256(claims.sub).slice(0, 40)}`;
+      const uid = typeof previous?.uid === 'string' && /^google_[a-f0-9]{40}$/.test(previous.uid) ? previous.uid : generatedUid;
+      const tokenName = typeof claims.name === 'string' ? claims.name.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40) : '';
+      const name = tokenName || (typeof previous?.name === 'string' ? previous.name.slice(0, 40) : '');
+      const record = { uid, email, ...(name ? { name } : {}) };
+      await master.kvPut(userKey, record);
+      const token = `g_${randomBytes(32).toString('base64url')}`;
+      await master.kvPut(`bible-google-session-${sha256(token)}`, { ...record, expiresAt: now() + 30 * 24 * 60 * MINUTE });
+      return { token, user: publicUser({ id: uid, email, name }) };
+    },
+
+    'POST /api/auth/signout': async (req) => {
+      const token = /^Bearer (.+)$/.exec(req.headers.authorization || '')?.[1];
+      if (token?.startsWith('g_')) {
+        const key = `bible-google-session-${sha256(token)}`;
+        const session = await master.kvGet(key);
+        if (session) await master.kvPut(key, { ...session, expiresAt: 0 });
+      }
+      return { ok: true };
+    },
 
     'POST /api/auth/signup': async (req, body) => {
       const email = normalizeEmail(body.email);
@@ -326,7 +446,7 @@ export function createApi({
     const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
     if (!m) return null;
     try {
-      return await master.me(m[1]);
+      return await userForToken(m[1]);
     } catch {
       return null;
     }
@@ -462,29 +582,13 @@ export function createApi({
     let flight = dailyVerseFlights.get(date);
     if (!flight) {
       flight = (async () => {
+        if (!dailyVerses.length) throw new HttpError(503, 'daily-verse/unavailable', 'The daily verse is not configured');
+        const day = Math.floor((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${date.slice(0, 4)}-01-01T00:00:00Z`)) / 86_400_000);
+        const verse = dailyVerses[day % dailyVerses.length];
         const saved = await master.kvGet('bible-verse-of-day');
-        if (
-          saved?.date === date &&
-          dailyVerses.some((v) => v.book === saved.verse?.book && v.chapter === saved.verse?.chapter && v.verse === saved.verse?.verse)
-        ) {
+        if (saved?.date === date && saved.verse?.book === verse.book && saved.verse?.chapter === verse.chapter && saved.verse?.verse === verse.verse) {
           return saved.verse;
         }
-        if (!dailyVerses.length) throw new HttpError(503, 'daily-verse/unavailable', 'The daily verse is not configured');
-
-        const day = Math.floor(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
-        const choices = Array.from({ length: Math.min(24, dailyVerses.length) }, (_, i) => dailyVerses[(day * 7 + i * 37) % dailyVerses.length]);
-        const options = choices.map((v, i) => `${i + 1}. ${v.book} ${v.chapter}:${v.verse} — ${v.text}`).join('\n');
-        const stream = await ai.stream({
-          system: 'Choose one Bible verse for a global daily reading. Choose a verse with a clear, broadly helpful message. Return only the option number.',
-          prompt: `Choose the most helpful verse for today from this list. Return only its number, with no other text:\n${options}`,
-        });
-        let answer = '';
-        for await (const delta of stream) answer += delta;
-        const choice = Number(answer.trim());
-        if (!Number.isInteger(choice) || choice < 1 || choice > choices.length) {
-          throw new HttpError(502, 'daily-verse/invalid-ai-response', 'The daily verse could not be selected. Please try again');
-        }
-        const verse = choices[choice - 1];
         await master.kvPut('bible-verse-of-day', { date, verse });
         return verse;
       })().finally(() => dailyVerseFlights.delete(date));
@@ -595,6 +699,7 @@ export function createApi({
   return async function handle(req, res) {
     const url = new URL(req.url || '/', 'http://x');
     if (!url.pathname.startsWith('/api/')) return false;
+    if (!master && url.pathname !== '/api/health' && !url.pathname.startsWith('/api/translation/')) return false;
 
     const origin = req.headers.origin;
     const cors = {};

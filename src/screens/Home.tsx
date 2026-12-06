@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, CalendarCheck, Settings as Gear, Share2, Users } from 'lucide-react';
+import { ArrowRight, BookOpen, BookOpenCheck, CalendarCheck, Settings as Gear, Share2, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { BookGrid } from '../components/BookGrid.tsx';
 import { CommunityFeed } from '../components/Community.tsx';
@@ -6,10 +6,13 @@ import { ActivePlanCard } from '../components/PlanParts.tsx';
 import { PlansTab } from '../components/PlansTab.tsx';
 import { ShareSheet } from '../components/ShareSheet.tsx';
 import { TranslationChip } from '../components/TranslationPicker.tsx';
+import { ExplainSheet } from '../components/VerseActions.tsx';
 import { APP_NAME } from '../config.ts';
 import { refName } from '../data/books.ts';
 import { VERSE_OF_DAY } from '../data/verseOfDay.ts';
-import { getAiVerseOfDay, greeting, pickForDay } from '../lib/daily.ts';
+import { getVerseOfDay, greeting, pickForDay } from '../lib/daily.ts';
+import { loadBook } from '../lib/bible.ts';
+import { useAiAvailable } from '../lib/ai.ts';
 import { activePlans } from '../lib/planApi.ts';
 import { usePlans } from '../lib/planProgress.ts';
 import { usePlace } from '../lib/place.ts';
@@ -23,15 +26,20 @@ import { link, readPath } from '../lib/router.ts';
  */
 export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
   const prefs = usePrefs();
+  const ai = useAiAvailable();
   const place = usePlace();
   const plan = activePlans(usePlans().items)[0];
   const [sharing, setSharing] = useState(false);
   const [now] = useState(() => new Date());
-  const [daily, setDaily] = useState(() => ({ verse: pickForDay(VERSE_OF_DAY, now), aiSelected: false, unavailable: false }));
+  const [daily, setDaily] = useState(() => ({ verse: pickForDay(VERSE_OF_DAY, now), unavailable: false }));
+  const [dailyContext, setDailyContext] = useState('');
+  const [explainingVerse, setExplainingVerse] = useState(false);
+  const [loadingContext, setLoadingContext] = useState(false);
+  const [contextError, setContextError] = useState('');
   useEffect(() => {
     const controller = new AbortController();
-    getAiVerseOfDay(controller.signal).then(
-      (verse) => setDaily({ verse, aiSelected: true, unavailable: false }),
+    getVerseOfDay(controller.signal).then(
+      (verse) => setDaily({ verse, unavailable: false }),
       (error: Error) => {
         if (error.name !== 'AbortError') setDaily((current) => ({ ...current, unavailable: true }));
       },
@@ -40,6 +48,19 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
   }, []);
   const verse = daily.verse;
   const reference = `${refName(verse.book)} ${verse.chapter}:${verse.verse}`;
+  const explainVerse = async () => {
+    setLoadingContext(true);
+    setContextError('');
+    try {
+      const book = await loadBook('BSB', verse.book);
+      setDailyContext(book[verse.chapter - 1]?.filter(Boolean).join(' ') ?? verse.text);
+      setExplainingVerse(true);
+    } catch {
+      setContextError('The chapter context could not be loaded. Try again in a moment.');
+    } finally {
+      setLoadingContext(false);
+    }
+  };
 
   return (
     <div className="min-h-dvh">
@@ -56,18 +77,27 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
       </header>
 
       <div className="mx-auto max-w-6xl px-5 pb-[max(2.5rem,env(safe-area-inset-bottom))] lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-14 lg:px-10">
-        <aside className="pt-6 lg:sticky lg:top-0 lg:self-start lg:pt-12">
+        <aside className="pt-5 lg:sticky lg:top-0 lg:self-start lg:pt-12">
           <h1 className="text-[1.9rem] font-semibold leading-tight tracking-tight sm:text-4xl">{greeting(now, prefs.name)}</h1>
 
-          <figure className="mt-5 rounded-[28px] bg-card p-6 sm:p-7">
+          <figure className="mt-5 rounded-[28px] bg-card p-5 min-[380px]:p-6 sm:p-7">
             <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-accent">
-              {daily.aiSelected ? 'AI-selected verse of the day' : 'Verse of the day'}
+              Verse of the day
             </p>
-            {daily.unavailable && <p className="mb-3 text-xs text-subtle">AI selection is unavailable; showing today’s scheduled verse.</p>}
+            {daily.unavailable && <p className="mb-3 text-xs text-subtle">Showing today’s scheduled verse while the latest one is unavailable.</p>}
             <blockquote className="font-serif text-xl leading-relaxed sm:text-[1.4rem]">{verse.text}</blockquote>
             <figcaption className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <span className="text-sm font-semibold text-subtle">{reference}</span>
               <span className="-mr-2 flex items-center">
+                {ai && (
+                  <button
+                    onClick={() => void explainVerse()}
+                    disabled={loadingContext}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-accent hover:bg-tonal disabled:opacity-60"
+                  >
+                    <BookOpenCheck size={15} /> {loadingContext ? 'Loading…' : 'Meaning'}
+                  </button>
+                )}
                 <button
                   onClick={() => setSharing(true)}
                   className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-accent hover:bg-tonal"
@@ -82,6 +112,7 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
                 </a>
               </span>
             </figcaption>
+            {contextError && <p role="status" className="mt-2 text-sm text-subtle">{contextError}</p>}
           </figure>
 
           {place && (
@@ -155,6 +186,15 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
           label="Verse of the day"
           onClose={() => setSharing(false)}
           onPosted={() => setSharing(false)}
+        />
+      )}
+      {explainingVerse && (
+        <ExplainSheet
+          reference={reference}
+          text={verse.text}
+          context={dailyContext}
+          translation="BSB"
+          onClose={() => setExplainingVerse(false)}
         />
       )}
     </div>

@@ -6,7 +6,7 @@ import type { Highlights, Place, PlansState, Prefs, Profile } from './types.ts';
 
 function setup(opts: { remote?: Profile | null; place?: Place | null; prefs?: Partial<Prefs>; failSaves?: boolean } = {}) {
   let place: Place | null = opts.place ?? null;
-  let prefs: Prefs = { textSize: 'medium', theme: 'light', name: '', translation: 'BSB', updatedAt: 0, ...opts.prefs };
+  let prefs: Prefs = { textSize: 'medium', theme: 'light', accentTheme: 'earth', name: '', translation: 'BSB', updatedAt: 0, ...opts.prefs };
   const placeListeners = new Set<() => void>();
   const prefsListeners = new Set<() => void>();
   const saved: Profile[] = [];
@@ -103,7 +103,7 @@ test('settings changes are sent once after the user stops tapping', async () => 
     mock.timers.tick(PREFS_DELAY_MS);
     await settle();
     assert.equal(t.saved.length, 1);
-    assert.deepEqual(t.saved[0], { name: '', textSize: 'large', theme: 'dark', translation: 'BSB', prefsUpdatedAt: 2100 });
+    assert.deepEqual(t.saved[0], { name: '', textSize: 'large', theme: 'dark', accentTheme: 'earth', translation: 'BSB', prefsUpdatedAt: 2100 });
     stop();
   } finally {
     mock.timers.reset();

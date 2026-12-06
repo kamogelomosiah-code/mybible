@@ -6,7 +6,6 @@ import { applySeo } from './lib/seo.ts';
 import { TRANSLATION_BY_ID } from './data/translations.ts';
 import { useRoute } from './lib/router.ts';
 import { Auth } from './screens/Auth.tsx';
-import { ResetPassword } from './screens/ResetPassword.tsx';
 import { Books } from './screens/Books.tsx';
 import { Home } from './screens/Home.tsx';
 import { NewPlan } from './screens/NewPlan.tsx';
@@ -25,10 +24,11 @@ export default function App() {
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = prefs.theme;
+    root.dataset.accent = prefs.accentTheme;
     root.style.setProperty('--scripture-size', `${TEXT_PX[prefs.textSize]}px`);
     const page = getComputedStyle(root).getPropertyValue('--page').trim();
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', page);
-  }, [prefs.theme, prefs.textSize]);
+  }, [prefs.theme, prefs.accentTheme, prefs.textSize]);
 
   // Title, description and canonical address for search engines and link previews (pre-built pages start with the same).
   const seoKey = JSON.stringify([route, prefs.translation]);
@@ -90,7 +90,7 @@ export default function App() {
       screen = <Auth key={route.name} mode={route.name} />; // key: switching sign in / sign up starts a clean form
       break;
     case 'reset':
-      screen = <ResetPassword email={route.email} />;
+      screen = <Auth key="signin" mode="signin" />;
       break;
     case 'books':
       screen = <Books book={route.book} />;

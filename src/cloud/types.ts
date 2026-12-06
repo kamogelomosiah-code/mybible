@@ -3,16 +3,18 @@ import type { Profile } from '../lib/types.ts';
 export interface CloudUser {
   uid: string;
   email: string;
+  name?: string;
 }
 
 /** What the app needs from an account service. The server API implements it; a pretend version implements it for demos. */
 export interface Cloud {
   /** Whether "Forgot password?" works on this site. */
-  capabilities: { email: boolean };
+  capabilities: { email: boolean; google: boolean };
   /** Called now and whenever the user signs in or out. Returns an unsubscribe function. */
   onUser(callback: (user: CloudUser | null) => void): () => void;
   signUp(email: string, password: string): Promise<void>;
   signIn(email: string, password: string): Promise<void>;
+  signInWithGoogle(credential: string): Promise<CloudUser>;
   signOut(): Promise<void>;
   /** Emails a 6-digit code for choosing a new password. */
   resetPassword(email: string): Promise<void>;

@@ -10,12 +10,13 @@ No ads, no clutter. (The name is a placeholder: set `VITE_APP_NAME` to change it
 | **Home** | A plain, calm page: greeting and the verse of the day (on a wide screen they stay on the left while the books fill the right). Two tabs: **Read** (Continue reading, the translation picker, a "find a book" box and the books; tap a book to open it) and **Community** |
 | **Chapter overview** | Before a chapter, a short page: what is happening, the key verses and what they mean together, then **Start reading**. Written once per chapter by the AI and saved for everyone (`/api/guide`). Turn it off in Settings. Shows how many people are reading the same book right now |
 | **Bible reader** | The full chapter with small verse numbers, Previous / Next across books, the chapter picker in the title and the translation chip in the top bar. 61 free translations in 34 languages, searchable by name or language |
+| **Translate chapter** | Translate only the open chapter with DeepL; the Reader lists requested languages DeepL currently supports |
 | **Highlights** | Tap verses, pick a colour. Saved on the device at once; synced when signed in |
 | **Explain and translate (AI)** | Select verses → **Explain** to ask about their meaning, context or application. AI receives the full chapter so the answer can make sense of the selected verses. **Translate** translates selected verses into one of the catalogued languages. |
 | **Community** | Tap verses → **Share**: post them with what you understood. Vulgar language is rejected; posts remain in the community until their author removes them. Posting needs an account. Or **Send to a friend** |
 | **Save my place** | Book, chapter and the verse at the top of the screen, on the device at once and synced when signed in |
-| **Accounts** | Optional. Sign up / in / out with MasterAPI's own accounts. Reading, highlighting and Explain never need one |
-| **Settings and sharing** | Text size, light or dark, first name (shown on home and on your community posts). Share images have ten background and text themes with readable contrast. |
+| **Accounts** | Optional. Sign up and sign in with Google; the app server verifies Google ID tokens and saves your profile with MasterAPI. Reading, highlighting and Explain never need an account |
+| **Settings and sharing** | Text size, light or dark, six accent colour presets, first name (shown on home and on your community posts). Share images have ten background and text themes with readable contrast. |
 
 The look follows Material 3 with Poppins for the interface and Lora for Bible text.
 
@@ -35,9 +36,8 @@ npm start            # serves dist/ on $PORT (what Render runs)
 
 ## Turning on real accounts
 
-Without settings the site is a plain reader. Accounts need the small server in `server.mjs`, which keeps the MasterAPI key private; MasterAPI itself does the
-sign-up, sign-in, saved data and email codes. Follow **[docs/ACCOUNTS-SETUP.md](docs/ACCOUNTS-SETUP.md)**: set `MASTERAPI_URL` and `MASTERAPI_KEY` on Render
-(and `MASTERAPI_RESET_PATH` to turn on Forgot password).
+Without settings the site is a plain reader. Google sign-in needs the small server in `server.mjs`, which verifies Google ID tokens and keeps the MasterAPI
+key private. Follow **[docs/ACCOUNTS-SETUP.md](docs/ACCOUNTS-SETUP.md)** to configure MasterAPI and the Google web client ID.
 
 ## Hosting
 
@@ -83,7 +83,7 @@ large gaps (the Japanese Kougo-yaku is missing 18 chapters in this source).
 
 ## Verses and site map
 
-- The fallback set of **365 daily verses** is chosen in `scripts/build_verse_of_day.py` (edit the lists, run it, and it writes `src/data/verseOfDay.ts` and `public/verse-of-day.json` from the bundled BSB text). With the server configured, AI selects one of 24 candidates and stores the same daily choice globally in MasterAPI; the fallback is used if AI is unavailable.
+- The set of **366 unique daily verses** is chosen in `scripts/build_verse_of_day.py` (edit the lists, run it, and it writes `src/data/verseOfDay.ts` and `public/verse-of-day.json` from the bundled BSB text). The server uses the same scheduled verse for everyone on a UTC date, including leap day.
 - The **site map** (`docs/SITEMAP.md`, `public/sitemap.xml`, `public/robots.txt`) is written by `node scripts/build_sitemap.mjs [site address]`.
 
 ## How the code is laid out
@@ -108,6 +108,6 @@ server.mjs, server/            site + accounts API (passes sign-in and saved dat
 
 ## AI and hosting
 
-AI explanations, selected-verse translations and the shared daily verse selection run through the server (`/api/ai/explain` and `/api/verse-of-day`); provider keys stay on the server. Configure `MASTERAPI_URL` and `MASTERAPI_KEY`, and optionally `OPENROUTER_API_KEY` or `GEMINI_API_KEY`, as described above. The static reader still works without the AI service and uses the bundled daily-verse fallback. AI-selected daily verses are stored in the shared MasterAPI key/value store so readers on that server see the same choice.
+AI explanations, selected-verse translations, chapter translation and the daily verse run through the server; provider keys stay on the server. Configure `MASTERAPI_URL` and `MASTERAPI_KEY`, optionally `OPENROUTER_API_KEY` or `GEMINI_API_KEY` for AI and `DEEPL_AUTH_KEY` for chapter translation. DeepL chapter translation also works without account storage. The static reader still works without these services and uses its bundled daily-verse fallback.
 
 The NET Bible is not included: the bundled catalog is restricted to public-domain or openly licensed texts. Add another translation only after confirming that its licence permits distributing the full text with this app.

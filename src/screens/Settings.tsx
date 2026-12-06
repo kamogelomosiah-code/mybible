@@ -2,7 +2,7 @@ import { ArrowLeft } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { IconLink, LinkButton, SecondaryButton, TopBar } from '../components/ui.tsx';
 import { setChapterIntro, useChapterIntro } from '../lib/chapterIntro.ts';
-import { usePrefs, updatePrefs } from '../lib/prefs.ts';
+import { ACCENT_THEMES, usePrefs, updatePrefs } from '../lib/prefs.ts';
 import type { TextSize, Theme } from '../lib/types.ts';
 import { useAccount } from '../state/account.tsx';
 import { link } from '../lib/router.ts';
@@ -39,11 +39,15 @@ export function SettingsScreen() {
   const account = useAccount();
   const intro = useChapterIntro();
   const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState('');
 
   const signOut = async () => {
     setSigningOut(true);
+    setSignOutError('');
     try {
       await account.cloud?.signOut();
+    } catch {
+      setSignOutError('You were signed out on this device, but the session could not be revoked on the server.');
     } finally {
       setSigningOut(false);
     }
@@ -59,7 +63,7 @@ export function SettingsScreen() {
         }
         title={<h1 className="text-base font-semibold">Settings</h1>}
       />
-      <main className="mx-auto max-w-xl px-5 pb-10 pt-4 lg:pt-10">
+      <main className="mx-auto max-w-xl px-4 pb-10 pt-4 sm:px-5 lg:pt-10">
         <Section title="Text size">
           <Choice<TextSize>
             label="Text size"
@@ -86,6 +90,23 @@ export function SettingsScreen() {
             ]}
             onPick={(theme) => updatePrefs({ theme })}
           />
+          <h3 className="mb-2 mt-5 text-sm font-medium">Accent colour</h3>
+          <div role="radiogroup" aria-label="Accent colour" className="grid grid-cols-3 gap-2">
+            {ACCENT_THEMES.map(({ id, label, color }) => (
+              <button
+                key={id}
+                role="radio"
+                aria-checked={prefs.accentTheme === id}
+                onClick={() => updatePrefs({ accentTheme: id })}
+                className={`flex min-h-11 items-center gap-2 rounded-2xl border px-3 text-sm font-medium transition-colors ${
+                  prefs.accentTheme === id ? 'border-accent bg-tonal text-on-tonal' : 'border-line hover:bg-tonal/60'
+                }`}
+              >
+                <span aria-hidden="true" className="h-5 w-5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+                {label}
+              </button>
+            ))}
+          </div>
         </Section>
 
         <Section title="Before each chapter">
@@ -127,6 +148,7 @@ export function SettingsScreen() {
                 <SecondaryButton onClick={signOut} disabled={signingOut}>
                   Sign out
                 </SecondaryButton>
+                {signOutError && <p role="status" className="text-sm text-subtle">{signOutError}</p>}
               </div>
             ) : (
               <div className="space-y-4">

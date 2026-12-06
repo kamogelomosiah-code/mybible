@@ -24,30 +24,37 @@
 [data-theme='light'] {
   --page: #faf8f5;
   --card: #f2eee7;
-  --tonal: #ece0cc; /* Material "tonal" buttons and selected chips */
-  --on-tonal: #3b2e1a;
+  --tonal: color-mix(in srgb, var(--accent) 14%, var(--card)); /* Selected chips and tonal buttons */
+  --on-tonal: var(--ink);
   --ink: #1f1f1f;
   --muted: #8a8a8a; /* verse numbers and small labels */
   --subtle: #6b6b6b; /* helper text that must stay easy to read */
   --line: #e6e0d6;
-  --accent: #8b6f47;
-  --on-accent: #ffffff;
+  --accent: var(--preset-accent-light, #8b6f47);
+  --on-accent: var(--preset-on-accent-light, #ffffff);
   color-scheme: light;
 }
 
 [data-theme='dark'] {
   --page: #121212;
   --card: #1c1c1c;
-  --tonal: #3a3226;
-  --on-tonal: #f0e2c8;
+  --tonal: color-mix(in srgb, var(--accent) 22%, var(--card));
+  --on-tonal: var(--ink);
   --ink: #ededed;
   --muted: #8a8a8a;
   --subtle: #a8a8a8;
   --line: #2c2c2c;
-  --accent: #c9a877;
-  --on-accent: #121212;
+  --accent: var(--preset-accent-dark, #c9a877);
+  --on-accent: var(--preset-on-accent-dark, #121212);
   color-scheme: dark;
 }
+
+[data-accent='earth'] { --preset-accent-light: #8b6f47; --preset-accent-dark: #c9a877; --preset-on-accent-light: #fff; --preset-on-accent-dark: #121212; }
+[data-accent='ocean'] { --preset-accent-light: #386a86; --preset-accent-dark: #8fc9e5; --preset-on-accent-light: #fff; --preset-on-accent-dark: #121212; }
+[data-accent='forest'] { --preset-accent-light: #427357; --preset-accent-dark: #9bd2ae; --preset-on-accent-light: #fff; --preset-on-accent-dark: #121212; }
+[data-accent='rose'] { --preset-accent-light: #9a5266; --preset-accent-dark: #e2a2b3; --preset-on-accent-light: #fff; --preset-on-accent-dark: #121212; }
+[data-accent='violet'] { --preset-accent-light: #6c5a9e; --preset-accent-dark: #bdabea; --preset-on-accent-light: #fff; --preset-on-accent-dark: #121212; }
+[data-accent='amber'] { --preset-accent-light: #9a650f; --preset-accent-dark: #e9bd67; --preset-on-accent-light: #fff; --preset-on-accent-dark: #121212; }
 
 html {
   background: var(--page);
@@ -67,6 +74,18 @@ body {
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    line-height: 1.25;
+  }
+
+  p {
+    line-height: 1.65;
   }
 }
 

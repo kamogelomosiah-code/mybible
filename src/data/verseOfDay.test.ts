@@ -5,9 +5,9 @@ import { VERSE_OF_DAY } from './verseOfDay.ts';
 import { BOOK_BY_CODE } from './books.ts';
 
 test('there is one verse for every day of the year, none repeated', () => {
-  assert.equal(VERSE_OF_DAY.length, 365);
+  assert.equal(VERSE_OF_DAY.length, 366);
   const keys = new Set(VERSE_OF_DAY.map((v) => `${v.book} ${v.chapter}:${v.verse}`));
-  assert.equal(keys.size, 365);
+  assert.equal(keys.size, 366);
 });
 
 test('every verse exists in the bundled Bible and its text matches', () => {

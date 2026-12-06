@@ -373,4 +373,5 @@ export const VERSE_OF_DAY: DailyVerse[] = [
   { book: "1CO", chapter: 15, verse: 58, text: "Therefore, my beloved brothers, be steadfast and immovable. Always excel in the work of the Lord, because you know that your labor in the Lord is not in vain." },
   { book: "LUK", chapter: 2, verse: 11, text: "Today in the city of David a Savior has been born to you. He is Christ the Lord!" },
   { book: "1PE", chapter: 5, verse: 6, text: "Humble yourselves, therefore, under God’s mighty hand, so that in due time He may exalt you." },
+  { book: "NEH", chapter: 9, verse: 6, text: "You alone are the LORD. You created the heavens, the highest heavens with all their host, the earth and all that is on it, the seas and all that is in them. You give life to all things, and the host of heaven worships You." },
 ];

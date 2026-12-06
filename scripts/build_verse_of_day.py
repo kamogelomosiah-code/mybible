@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes src/data/verseOfDay.ts: the 365 verses shown on the home page, one per day of the year.
+"""Writes src/data/verseOfDay.ts: the 366 verses shown on the home page, one per day of the year.
 
 Edit THEMES below (add, remove or reorder verses), then run from the repo root:
     python3 scripts/build_verse_of_day.py
@@ -125,11 +125,11 @@ def main() -> None:
 
     # Round-robin across themes so neighbouring days differ in tone.
     out = []
-    while any(queues) and len(out) < 365:
+    while any(queues) and len(out) < 366:
         for q in queues:
-            if q and len(out) < 365:
+            if q and len(out) < 366:
                 out.append(q.pop(0))
-    if len(out) < 365:
+    if len(out) < 366:
         raise SystemExit(f"only {len(out)} verses; add more to THEMES")
     leftover = sum(len(q) for q in queues)
 

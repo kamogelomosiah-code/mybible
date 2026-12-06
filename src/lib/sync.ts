@@ -1,4 +1,4 @@
-import type { Highlights, HighlightColor, Place, PlanProgress, PlansState, Prefs, Profile } from './types.ts';
+import { ACCENT_THEME_IDS, type Highlights, type HighlightColor, type Place, type PlanProgress, type PlansState, type Prefs, type Profile } from './types.ts';
 
 const SIZES = ['small', 'medium', 'large'];
 const THEMES = ['light', 'dark'];
@@ -70,7 +70,7 @@ export function profileFromPlace(pl: Place): Profile {
 }
 
 export function profileFromPrefs(pr: Prefs): Profile {
-  return { name: pr.name, textSize: pr.textSize, theme: pr.theme, translation: pr.translation, prefsUpdatedAt: pr.updatedAt };
+  return { name: pr.name, textSize: pr.textSize, theme: pr.theme, accentTheme: pr.accentTheme, translation: pr.translation, prefsUpdatedAt: pr.updatedAt };
 }
 
 export interface Reconciled {
@@ -96,6 +96,7 @@ export function reconcile(local: { place: Place | null; prefs: Prefs }, remote: 
     prefs = {
       textSize: SIZES.includes(remote.textSize as string) ? remote.textSize! : local.prefs.textSize,
       theme: THEMES.includes(remote.theme as string) ? remote.theme! : local.prefs.theme,
+      accentTheme: ACCENT_THEME_IDS.includes(remote.accentTheme as (typeof ACCENT_THEME_IDS)[number]) ? remote.accentTheme! : local.prefs.accentTheme,
       name: typeof remote.name === 'string' ? remote.name : local.prefs.name,
       translation: typeof remote.translation === 'string' && remote.translation ? remote.translation : local.prefs.translation,
       updatedAt: remotePrefsAt,

@@ -6,6 +6,7 @@ export const TOKEN_KEY = 'app.token';
 export interface ServerInfo {
   accounts?: boolean;
   email?: boolean;
+  googleAuth?: boolean;
   ai?: boolean;
   community?: boolean;
   plans?: boolean;
@@ -14,6 +15,8 @@ export interface ServerInfo {
   /** "Reading now" counts. */
   presence?: boolean;
   likes?: boolean;
+  /** On-demand translation of the chapter currently open in the reader. */
+  deeplTranslation?: boolean;
 }
 type Info = ServerInfo;
 
@@ -87,7 +90,7 @@ export function createApiCloud(base: string, info: Info): Cloud {
   }
 
   return {
-    capabilities: { email: Boolean(info.email) },
+    capabilities: { email: Boolean(info.email), google: Boolean(info.googleAuth) },
     onUser(callback) {
       listeners.add(callback);
       if (!started) {
@@ -102,8 +105,17 @@ export function createApiCloud(base: string, info: Info): Cloud {
     async signIn(email, password) {
       enter(await request('POST', '/api/auth/signin', { email, password }));
     },
+    async signInWithGoogle(credential) {
+      const response = await request<{ token: string; user: CloudUser }>('POST', '/api/auth/google', { credential });
+      enter(response);
+      return response.user;
+    },
     async signOut() {
-      setSession(null, null);
+      try {
+        await request('POST', '/api/auth/signout', undefined, true);
+      } finally {
+        setSession(null, null);
+      }
     },
     async resetPassword(email) {
       await request('POST', '/api/auth/reset', { email });

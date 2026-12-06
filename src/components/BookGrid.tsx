@@ -72,7 +72,7 @@ export function BookGrid() {
                 <a
                   href={href(b.code)}
                   title={absent ? 'Not in this translation' : undefined}
-                  className={`flex min-h-14 items-center rounded-2xl px-4 py-3 text-[16px] leading-tight transition active:scale-[0.98] ${
+                  className={`flex min-h-14 min-w-0 items-center break-words rounded-2xl px-3 py-3 text-[15px] leading-snug transition active:scale-[0.98] min-[380px]:px-4 min-[400px]:text-[16px] ${
                     here ? 'bg-tonal font-semibold text-on-tonal' : 'bg-card hover:bg-tonal'
                   } ${absent ? 'text-muted opacity-60' : ''}`}
                 >
