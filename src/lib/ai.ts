@@ -3,15 +3,18 @@ import { useEffect, useState } from 'react';
 import { serverInfo } from '../cloud/api.ts';
 import { API_URL } from '../config.ts';
 
-export type ExplainKind = 'meaning' | 'context' | 'apply' | 'question';
+export type ExplainKind = 'meaning' | 'context' | 'apply' | 'question' | 'translate';
 
 export interface ExplainRequest {
   kind: ExplainKind;
   /** e.g. "John 3:16–17" */
   reference: string;
   text: string;
+  /** The complete surrounding chapter, when explaining a selected part of it. */
+  context?: string;
   translation: string;
   question?: string;
+  targetLanguage?: string;
 }
 
 /** True once we know the server can explain passages. */

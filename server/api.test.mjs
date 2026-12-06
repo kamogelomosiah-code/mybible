@@ -206,6 +206,59 @@ test('AI: answers the reader’s own question', async () => {
   assert.match(events.filter((e) => e.delta).map((e) => e.delta).join(''), /Who is speaking here\?/);
 });
 
+test('AI: receives full chapter context, translates selected text, and caches the global daily choice', async () => {
+  const prompts = [];
+  const ai = {
+    async stream({ prompt }) {
+      prompts.push(prompt);
+      return (async function* () {
+        yield prompt.startsWith('Choose the most helpful verse') ? '1' : 'A clear explanation.';
+      })();
+    },
+  };
+  const api = createApi({
+    master: createMasterApi({ url: `http://127.0.0.1:${kvServer.address().port}`, key: 'k' }),
+    ai,
+    dailyVerses: [{ book: 'JHN', chapter: 3, verse: 16, text: 'For God so loved the world.' }],
+    now: () => clock,
+    log: { warn() {}, error() {} },
+  });
+  const server = createServer((req, res) => api(req, res));
+  const url = await listen(server);
+  try {
+    const explainRes = await fetch(`${url}/api/ai/explain`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        kind: 'meaning',
+        reference: 'John 3:16',
+        text: 'For God so loved the world.',
+        context: 'For God so loved the world. The next verse explains that Jesus came to save it.',
+        translation: 'Berean Standard Bible',
+      }),
+    });
+    assert.equal(explainRes.status, 200);
+    assert.match(prompts[0], /Full chapter for context/);
+    assert.match(prompts[0], /The next verse explains/);
+
+    const translateRes = await fetch(`${url}/api/ai/explain`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ kind: 'translate', reference: 'John 3:16', text: 'For God so loved the world.', translation: 'BSB', targetLanguage: 'French' }),
+    });
+    assert.equal(translateRes.status, 200);
+    assert.match(prompts[1], /Translate this Bible passage into French/);
+
+    const first = await fetch(`${url}/api/verse-of-day`);
+    const second = await fetch(`${url}/api/verse-of-day`);
+    assert.deepEqual((await first.json()).verse, { book: 'JHN', chapter: 3, verse: 16, text: 'For God so loved the world.' });
+    assert.deepEqual((await second.json()).verse, { book: 'JHN', chapter: 3, verse: 16, text: 'For God so loved the world.' });
+    assert.equal(prompts.filter((prompt) => prompt.startsWith('Choose the most helpful verse')).length, 1);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('community: anyone reads, signed-in readers post with their first name, and only they can remove it', async () => {
   const a = await signUp();
   const b = await signUp();
@@ -242,6 +295,15 @@ test('community: sharing needs a name (typed now or on the profile), and keeps t
   assert.equal(made.body.post.style, 'night');
   const odd = await call('POST', '/api/posts', { ...post, name: 'Lerato Dlamini', style: 'neon' }, { token: a.token });
   assert.equal(odd.body.post.style, undefined, 'unknown looks are dropped');
+  for (const vulgar of [
+    { ...post, note: 'This is fucking awful' },
+    { ...post, note: 'This is f.u.c.k' },
+    { ...post, name: 'Bitch' },
+  ]) {
+    const rejected = await call('POST', '/api/posts', { ...vulgar, name: vulgar.name || 'Lerato' }, { token: a.token });
+    assert.equal(rejected.status, 400);
+    assert.equal(rejected.body.error.code, 'community/vulgarity');
+  }
 });
 
 test('plans: anyone reads shared plans; signed-in readers share their own; only they can remove them', async () => {

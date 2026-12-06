@@ -40,7 +40,8 @@ const MAX_HIGHLIGHTS = 5000;
 
 const AI_SYSTEM =
   'You help everyday readers understand the Bible. Be short and straight to the point: answer in at most three short sentences (under 70 words), ' +
-  'in plain, warm English. Start with the answer itself: no greeting, no "Great question", no repeating the question or the verse, no summary at the end. ' +
+  'in plain, warm English. Explain the selected passage in the context of the whole chapter. Where useful, connect it to ordinary life with a clear, familiar metaphor. ' +
+  'Start with the answer itself: no greeting, no "Great question", no repeating the question or the verse, no summary at the end. ' +
   'No headings or lists unless asked. Stay faithful to the text and to mainstream Christian scholarship; if traditions differ, say so in a few words. ' +
   'Do not invent quotes, dates or facts. Do not preach or pressure. Name another passage (book chapter:verse) only when it really helps.';
 const AI_KINDS = {
@@ -48,10 +49,16 @@ const AI_KINDS = {
   context: 'What background helps here: who wrote it, to whom, and what is happening around it?',
   apply: 'How could someone live this out today? One or two practical thoughts.',
   question: '',
+  translate: '',
 };
 const HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'pink'];
 /** Looks a shared verse can have (the same as the verse image themes in src/lib/verseImage.ts). */
-export const VERSE_STYLES = ['paper', 'sand', 'sage', 'sky', 'night'];
+export const VERSE_STYLES = ['paper', 'sand', 'sage', 'sky', 'night', 'lavender', 'rose', 'ocean', 'mint', 'sunset'];
+const PROFANITY = new Set([
+  'fuck', 'fucking', 'fucker', 'motherfucker', 'shit', 'shitty', 'bullshit', 'bitch', 'bitches', 'bastard', 'bastards',
+  'cunt', 'cunts', 'dickhead', 'dickheads', 'dick', 'cock', 'piss', 'pissed', 'slut', 'sluts', 'whore', 'whores',
+  'arsehole', 'asshole',
+]);
 
 class HttpError extends Error {
   constructor(status, code, message) {
@@ -138,6 +145,7 @@ export function cleanProfile(input, now = Date.now()) {
 export function createApi({
   master,
   ai = { name: 'masterapi', stream: (o) => master.aiStream(o) },
+  dailyVerses = [],
   allowedOrigins = [],
   /** (book, chapter) => array of verse texts (BSB), used to write chapter guides. */
   bibleText = () => null,
@@ -158,6 +166,7 @@ export function createApi({
   const resetPerIp = createLimiter(10, 60 * MINUTE, now);
   const codeTries = createLimiter(5, 15 * MINUTE, now);
   const aiPerIp = createLimiter(aiLimit, 60 * MINUTE, now);
+  const dailyVerseFlights = new Map();
   const postsPerUser = createLimiter(10, 60 * MINUTE, now);
   const plansPerUser = createLimiter(10, 60 * MINUTE, now);
   const guidesPerIp = createLimiter(40, 60 * MINUTE, now);
@@ -297,6 +306,21 @@ export function createApi({
   const POSTS = 'bible_posts';
   const PAGE = 20;
   const clean = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, max) : '');
+  const containsProfanity = (value) => {
+    const normalized = value
+      .normalize('NFKD')
+      .toLowerCase()
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[0@]/g, 'o')
+      .replace(/[13!]/g, 'i')
+      .replace(/4/g, 'a')
+      .replace(/[5$]/g, 's')
+      .replace(/7/g, 't');
+    return [...PROFANITY].some((word) => {
+      const spaced = [...word].join('[^a-z]*');
+      return new RegExp(`(^|[^a-z])${spaced}($|[^a-z])`).test(normalized);
+    });
+  };
 
   async function optionalUser(req) {
     const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
@@ -413,11 +437,11 @@ export function createApi({
     const translation = typeof body.translation === 'string' && /^[A-Za-z0-9]{2,16}$/.test(body.translation) ? body.translation : null;
     const text = verses?.length ? clean(body.text, 2000) : '';
     const note = clean(body.note, 600);
+    const typedName = clean(body.name, 40);
     const style = VERSE_STYLES.includes(body.style) ? body.style : undefined;
-    if (!book || !chapter || !verses || !translation || (verses.length && !text)) throw new HttpError(400, 'post/invalid', 'Choose a verse to share');
-    if (!verses.length && !note) throw new HttpError(400, 'post/invalid', 'Write what this chapter meant to you');
-    const name = await sharerName(uid, body.name);
-    await checkWords(note);
+    if (!book || !chapter || !verses || !translation || !text) throw new HttpError(400, 'post/invalid', 'Choose a verse to share');
+    const name = await sharerName(uid, typedName);
+    if ([text, note, name].some(containsProfanity)) throw new HttpError(400, 'community/vulgarity', 'Please remove vulgar language before sharing');
     if (!postsPerUser.hit(uid)) throw new HttpError(429, 'post/too-many', 'You’ve shared a lot this hour. Try again a little later');
     const fields = { uid, name, book, chapter, verses, translation, text, note, ...(style ? { style } : {}), createdAt: now() };
     const doc = await master.dataCreate(POSTS, fields);
@@ -431,6 +455,42 @@ export function createApi({
     if (doc.uid !== uidOf(user)) throw new HttpError(403, 'post/not-yours', 'You can only remove your own posts');
     await master.dataRemove(POSTS, id);
     return { ok: true };
+  }
+
+  async function verseOfDay() {
+    const date = new Date(now()).toISOString().slice(0, 10);
+    let flight = dailyVerseFlights.get(date);
+    if (!flight) {
+      flight = (async () => {
+        const saved = await master.kvGet('bible-verse-of-day');
+        if (
+          saved?.date === date &&
+          dailyVerses.some((v) => v.book === saved.verse?.book && v.chapter === saved.verse?.chapter && v.verse === saved.verse?.verse)
+        ) {
+          return saved.verse;
+        }
+        if (!dailyVerses.length) throw new HttpError(503, 'daily-verse/unavailable', 'The daily verse is not configured');
+
+        const day = Math.floor(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
+        const choices = Array.from({ length: Math.min(24, dailyVerses.length) }, (_, i) => dailyVerses[(day * 7 + i * 37) % dailyVerses.length]);
+        const options = choices.map((v, i) => `${i + 1}. ${v.book} ${v.chapter}:${v.verse} — ${v.text}`).join('\n');
+        const stream = await ai.stream({
+          system: 'Choose one Bible verse for a global daily reading. Choose a verse with a clear, broadly helpful message. Return only the option number.',
+          prompt: `Choose the most helpful verse for today from this list. Return only its number, with no other text:\n${options}`,
+        });
+        let answer = '';
+        for await (const delta of stream) answer += delta;
+        const choice = Number(answer.trim());
+        if (!Number.isInteger(choice) || choice < 1 || choice > choices.length) {
+          throw new HttpError(502, 'daily-verse/invalid-ai-response', 'The daily verse could not be selected. Please try again');
+        }
+        const verse = choices[choice - 1];
+        await master.kvPut('bible-verse-of-day', { date, verse });
+        return verse;
+      })().finally(() => dailyVerseFlights.delete(date));
+      dailyVerseFlights.set(date, flight);
+    }
+    return flight;
   }
 
   const PLANS = 'bible_plans';
@@ -495,14 +555,30 @@ export function createApi({
     const kind = typeof body.kind === 'string' && Object.hasOwn(AI_KINDS, body.kind) ? body.kind : null;
     const reference = typeof body.reference === 'string' ? body.reference.trim().slice(0, 80) : '';
     const text = typeof body.text === 'string' ? body.text.trim() : '';
+    const context = typeof body.context === 'string' ? body.context.trim() : '';
     const question = typeof body.question === 'string' ? body.question.trim() : '';
-    if (!kind || !reference || !text || text.length > 4000 || question.length > 300 || (kind === 'question' && !question)) {
+    const targetLanguage = typeof body.targetLanguage === 'string' ? body.targetLanguage.trim().slice(0, 80) : '';
+    if (
+      !kind ||
+      !reference ||
+      !text ||
+      text.length > 20_000 ||
+      context.length > 60_000 ||
+      question.length > 300 ||
+      (kind === 'question' && !question) ||
+      (kind === 'translate' && !targetLanguage)
+    ) {
       throw new HttpError(400, 'ai/bad-request', 'Choose some verses first');
     }
     if (!aiPerIp.hit(clientIp(req))) throw new HttpError(429, 'ai/too-many-requests', 'You’ve asked a lot this hour. Try again a little later');
     const translation = typeof body.translation === 'string' ? body.translation.slice(0, 40) : '';
-    const prompt = `${reference}${translation ? ` (${translation})` : ''}:\n"${text}"\n\n${kind === 'question' ? question : AI_KINDS[kind]}`;
-    const stream = await ai.stream({ prompt, system: AI_SYSTEM });
+    const prompt = kind === 'translate'
+      ? `Translate this Bible passage into ${targetLanguage}. Preserve its meaning and tone. Return only the translation, with no commentary.\n\n${reference}${translation ? ` (${translation})` : ''}:\n"${text}"`
+      : `${reference}${translation ? ` (${translation})` : ''}:\n"${text}"${context ? `\n\nFull chapter for context:\n"${context}"` : ''}\n\n${kind === 'question' ? question : AI_KINDS[kind]}`;
+    const system = kind === 'translate'
+      ? 'Translate Bible passages faithfully into the requested language. Preserve meaning and tone. Return only the translation.'
+      : AI_SYSTEM;
+    const stream = await ai.stream({ prompt, system });
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', ...cors });
     const event = (o) => res.write(`data: ${JSON.stringify(o)}\n\n`);
     try {
@@ -538,6 +614,9 @@ export function createApi({
       if (url.pathname === '/api/posts') {
         if (req.method === 'GET') return send(res, 200, await listPosts(req, url), cors), true;
         if (req.method === 'POST') return send(res, 200, await createPost(req, await readBody(req)), cors), true;
+      }
+      if (req.method === 'GET' && url.pathname === '/api/verse-of-day') {
+        return send(res, 200, { verse: await verseOfDay() }, cors), true;
       }
       const postId = /^\/api\/posts\/([A-Za-z0-9_-]{1,64})$/.exec(url.pathname);
       if (postId && req.method === 'DELETE') return send(res, 200, await deletePost(req, postId[1]), cors), true;

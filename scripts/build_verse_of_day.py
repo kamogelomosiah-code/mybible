@@ -150,6 +150,14 @@ def main() -> None:
     lines.append("];")
     with open(os.path.join(ROOT, "src", "data", "verseOfDay.ts"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
+    with open(os.path.join(ROOT, "public", "verse-of-day.json"), "w", encoding="utf-8") as fh:
+        json.dump(
+            [{"book": b, "chapter": c, "verse": v, "text": t} for b, c, v, t in out],
+            fh,
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        fh.write("\n")
     print(f"wrote {len(out)} verses ({leftover} spare)")
 
 

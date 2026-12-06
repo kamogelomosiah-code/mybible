@@ -9,6 +9,7 @@
 //   (with neither key, AI Explain uses MasterAPI's own AI)
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createApi } from './server/api.mjs';
 import { createGemini } from './server/gemini.mjs';
@@ -18,6 +19,7 @@ import { createStatic } from './server/static.mjs';
 
 const env = process.env;
 const root = fileURLToPath(new URL('./dist/', import.meta.url));
+const dailyVerses = JSON.parse(readFileSync(new URL('./public/verse-of-day.json', import.meta.url), 'utf8'));
 const port = Number(env.PORT) || 3000;
 const serveSite = createStatic(root);
 
@@ -53,7 +55,7 @@ if (env.MASTERAPI_URL && env.MASTERAPI_KEY) {
   console.log(ai ? `[ai] AI Explain uses ${ai.name} (${ai.model}).` : '[ai] No OPENROUTER_API_KEY or GEMINI_API_KEY: AI Explain uses MasterAPI’s AI.');
   api = createApi({
     master,
-    bibleText,
+    dailyVerses,
     ...(ai ? { ai } : {}),
     allowedOrigins: (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
     trustProxy: Boolean(env.RENDER) || env.TRUST_PROXY === '1',

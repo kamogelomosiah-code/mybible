@@ -1,5 +1,5 @@
 import { ArrowRight, BookOpen, CalendarCheck, Settings as Gear, Share2, Users } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BookGrid } from '../components/BookGrid.tsx';
 import { CommunityFeed } from '../components/Community.tsx';
 import { ActivePlanCard } from '../components/PlanParts.tsx';
@@ -9,7 +9,7 @@ import { TranslationChip } from '../components/TranslationPicker.tsx';
 import { APP_NAME } from '../config.ts';
 import { refName } from '../data/books.ts';
 import { VERSE_OF_DAY } from '../data/verseOfDay.ts';
-import { greeting, pickForDay } from '../lib/daily.ts';
+import { getAiVerseOfDay, greeting, pickForDay } from '../lib/daily.ts';
 import { activePlans } from '../lib/planApi.ts';
 import { usePlans } from '../lib/planProgress.ts';
 import { usePlace } from '../lib/place.ts';
@@ -27,7 +27,18 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
   const plan = activePlans(usePlans().items)[0];
   const [sharing, setSharing] = useState(false);
   const [now] = useState(() => new Date());
-  const verse = pickForDay(VERSE_OF_DAY, now);
+  const [daily, setDaily] = useState(() => ({ verse: pickForDay(VERSE_OF_DAY, now), aiSelected: false, unavailable: false }));
+  useEffect(() => {
+    const controller = new AbortController();
+    getAiVerseOfDay(controller.signal).then(
+      (verse) => setDaily({ verse, aiSelected: true, unavailable: false }),
+      (error: Error) => {
+        if (error.name !== 'AbortError') setDaily((current) => ({ ...current, unavailable: true }));
+      },
+    );
+    return () => controller.abort();
+  }, []);
+  const verse = daily.verse;
   const reference = `${refName(verse.book)} ${verse.chapter}:${verse.verse}`;
 
   return (
@@ -49,7 +60,10 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
           <h1 className="text-[1.9rem] font-semibold leading-tight tracking-tight sm:text-4xl">{greeting(now, prefs.name)}</h1>
 
           <figure className="mt-5 rounded-[28px] bg-card p-6 sm:p-7">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-accent">Verse of the day</p>
+            <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-accent">
+              {daily.aiSelected ? 'AI-selected verse of the day' : 'Verse of the day'}
+            </p>
+            {daily.unavailable && <p className="mb-3 text-xs text-subtle">AI selection is unavailable; showing today’s scheduled verse.</p>}
             <blockquote className="font-serif text-xl leading-relaxed sm:text-[1.4rem]">{verse.text}</blockquote>
             <figcaption className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <span className="text-sm font-semibold text-subtle">{reference}</span>
