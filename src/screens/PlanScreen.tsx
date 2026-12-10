@@ -27,7 +27,7 @@ export function PlanScreen({ id }: { id: string }) {
   const top = (
     <TopBar
       left={
-        <IconLink href={link('/plans')} label="All plans">
+        <IconLink href={link('/explore')} label="Explore">
           <ArrowLeft size={22} />
         </IconLink>
       }
@@ -54,7 +54,7 @@ export function PlanScreen({ id }: { id: string }) {
           {error ? (
             <>
               <p className="mb-5 text-subtle">{error}</p>
-              <a href={link('/plans')} className="inline-flex h-11 items-center rounded-full bg-accent px-5 font-medium text-on-accent">
+              <a href={link('/explore')} className="inline-flex h-11 items-center rounded-full bg-accent px-5 font-medium text-on-accent">
                 See other plans
               </a>
             </>
@@ -78,7 +78,7 @@ export function PlanScreen({ id }: { id: string }) {
     try {
       await deleteSharedPlan(id);
       stopPlan(id);
-      navigate('/plans');
+      navigate('/explore');
     } catch (e) {
       setProblem((e as Error).message);
     }

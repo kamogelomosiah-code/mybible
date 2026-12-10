@@ -49,7 +49,7 @@ const signUp = async (email = fresh(), password = 'correct horse') => {
   return { email, password, token: r.body.token, uid: r.body.user.uid };
 };
 test('health says accounts are on and whether password reset works', async () => {
-  assert.deepEqual((await call('GET', '/api/health')).body, { ok: true, accounts: true, email: true, ai: true, community: true, plans: true, guides: true, presence: true, likes: true, social: true, reviews: true });
+  assert.deepEqual((await call('GET', '/api/health')).body, { ok: true, accounts: true, email: true, ai: true, community: true, plans: true, guides: true, presence: true, likes: true, social: true, reviews: true, groups: true });
 });
 
 test('sign up returns a session; the password itself is never stored by this app', async () => {
@@ -560,4 +560,52 @@ test('social: comments, saves, follows, profiles and the following feed', async 
   // Admins can remove any post.
   assert.equal((await call('DELETE', `/api/posts/${made.id}`, null, { token: await adminToken() })).status, 200);
   assert.equal((await call('GET', `/api/users/${made.author}`)).body.profile.posts, 0);
+});
+
+test('communities: start one like a church, join, post words or verses, and the founder looks after it', async () => {
+  const pastor = await signUp();
+  const member = await signUp();
+  const stranger = await signUp();
+  const reader = { 'x-reader-id': 'reader-groups-abcdefghij' };
+  assert.equal((await call('POST', '/api/groups', { title: 'Grace Church Soweto' })).status, 401);
+  assert.equal((await call('POST', '/api/groups', { title: 'Grace Church Soweto' }, { token: pastor.token })).body.error.code, 'share/bad-name');
+  assert.equal((await call('POST', '/api/groups', { title: 'Hi', name: 'Themba Nkosi' }, { token: pastor.token })).status, 400);
+  const made = await call('POST', '/api/groups', { title: 'Grace Church Soweto', description: 'Sunday 9am. Everyone welcome.', style: 'sage', name: 'Themba Nkosi' }, { token: pastor.token });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  const g = made.body.group;
+  assert.equal(g.members, 1, 'the founder is the first member');
+  assert.equal(g.mine, true);
+  assert.equal(g.ownerName, 'Themba N.');
+  assert.ok((await call('GET', '/api/groups')).body.groups.some((x) => x.id === g.id));
+
+  // Anyone can join (no account needed); posting needs an account and a name, and makes you a member.
+  assert.deepEqual((await call('POST', `/api/groups/${g.id}/join`, { join: true }, { headers: reader })).body, { joined: true, members: 2 });
+  assert.ok((await call('GET', '/api/groups?mine=1', null, { headers: reader })).body.groups.some((x) => x.id === g.id));
+  const words = await call('POST', `/api/groups/${g.id}/posts`, { note: 'Prayer meeting moved to Thursday this week.', name: 'Themba Nkosi' }, { token: pastor.token });
+  assert.equal(words.status, 200, JSON.stringify(words.body));
+  assert.deepEqual(words.body.post.verses, []);
+  assert.equal(words.body.post.group, g.id);
+  assert.equal((await call('POST', `/api/groups/${g.id}/posts`, { note: '' }, { token: member.token })).status, 400);
+  const verse = await call('POST', `/api/groups/${g.id}/posts`, { book: 'HEB', chapter: 10, verses: [25], translation: 'BSB', text: 'Let us not neglect meeting together…', note: 'See you Sunday!', name: 'Palesa Mahlangu' }, { token: member.token });
+  assert.equal(verse.status, 200, JSON.stringify(verse.body));
+  assert.equal((await call('POST', `/api/groups/${g.id}/posts`, { note: 'you are all shit', name: 'Palesa Mahlangu' }, { token: member.token })).body.error.code, 'share/not-allowed');
+
+  const page = (await call('GET', `/api/groups/${g.id}`, null, { token: stranger.token })).body;
+  assert.equal(page.group.members, 3);
+  assert.equal(page.group.posts, 2);
+  assert.deepEqual(page.posts.map((p) => p.id), [verse.body.post.id, words.body.post.id]);
+  assert.equal(page.posts[0].canRemove, false);
+  assert.ok(!(await call('GET', '/api/posts')).body.posts.some((p) => p.group), 'community posts stay in their community');
+
+  // Likes and comments work on community posts too.
+  assert.equal((await call('POST', `/api/posts/${verse.body.post.id}/like`, { liked: true }, { headers: reader })).body.likes, 1);
+  assert.equal((await call('POST', `/api/posts/${words.body.post.id}/comments`, { text: 'Thanks pastor', name: 'Palesa Mahlangu' }, { token: member.token })).status, 200);
+
+  // The founder can remove any post in it; others only their own.
+  assert.equal((await call('DELETE', `/api/posts/${words.body.post.id}`, null, { token: stranger.token })).status, 403);
+  assert.equal((await call('DELETE', `/api/posts/${verse.body.post.id}`, null, { token: pastor.token })).status, 200);
+  assert.equal((await call('GET', `/api/groups/${g.id}`)).body.group.posts, 1);
+  assert.equal((await call('DELETE', `/api/groups/${g.id}`, null, { token: member.token })).status, 403);
+  assert.equal((await call('DELETE', `/api/groups/${g.id}`, null, { token: pastor.token })).status, 200);
+  assert.equal((await call('GET', `/api/groups/${g.id}`)).status, 404);
 });

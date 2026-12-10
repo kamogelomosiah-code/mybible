@@ -48,3 +48,14 @@ test('reading plans have their own addresses', () => {
   assert.deepEqual(parseRoute('/plans/john-21/day/0'), { name: 'plan', id: 'john-21' });
   assert.deepEqual(parseRoute('/plans/bad%20id'), { name: 'home', tab: 'plans' });
 });
+
+test('explore, communities, profiles and the review page have their own addresses', () => {
+  assert.deepEqual(parseRoute('/explore'), { name: 'home', tab: 'plans' });
+  assert.deepEqual(parseRoute('/explore/where-to-start'), { name: 'article', slug: 'where-to-start' });
+  assert.deepEqual(parseRoute('/groups'), { name: 'groups' });
+  assert.deepEqual(parseRoute('/groups/new'), { name: 'newGroup' });
+  assert.deepEqual(parseRoute('/groups/d_abc'), { name: 'group', id: 'd_abc' });
+  assert.deepEqual(parseRoute('/u/0123456789abcdef0123'), { name: 'profile', id: '0123456789abcdef0123' });
+  assert.deepEqual(parseRoute('/u/nope'), { name: 'home' });
+  assert.deepEqual(parseRoute('/admin'), { name: 'admin' });
+});

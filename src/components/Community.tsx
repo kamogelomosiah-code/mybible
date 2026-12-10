@@ -25,6 +25,7 @@ import { timeAgo } from '../lib/time.ts';
 import { STYLE_BY_ID } from '../lib/verseImage.ts';
 import { useMe } from '../lib/me.ts';
 import { usePrefs } from '../lib/prefs.ts';
+import { MyGroupsStrip } from '../screens/Groups.tsx';
 import { useAccount } from '../state/account.tsx';
 
 const FEEDS: { id: Feed; label: string; empty: string }[] = [
@@ -98,6 +99,7 @@ export function CommunityFeed() {
   const current = FEEDS.find((f) => f.id === feed)!;
   return (
     <div className="mx-auto max-w-xl">
+ <MyGroupsStrip />
       <div role="tablist" aria-label="Which posts" className="mb-4 flex gap-1 overflow-x-auto">
         {FEEDS.map((f) => (
           <button
@@ -185,6 +187,7 @@ const ProfileLink = ({ id, children, className = '' }: { id: string; children: R
   );
 
 export function referenceOf(post: Post): string {
+  if (!post.book) return '';
   const book = BOOK_BY_CODE[post.book];
   if (!book) return post.book;
   return post.verses?.length ? formatRef(refName(post.book), post.chapter, post.verses) : `${refName(post.book)} ${post.chapter}`;
@@ -320,7 +323,8 @@ export function PostCard({ post, onDelete, linked = true, onComment }: { post: P
   const book = BOOK_BY_CODE[post.book];
   const reference = referenceOf(post);
   const href = link(postPath(post.id));
-  const caption = chapterPost ? '' : post.note;
+  const textOnly = !post.book;
+  const caption = chapterPost || textOnly ? '' : post.note;
   const long = caption.length > 180;
 
   return (
@@ -343,8 +347,8 @@ export function PostCard({ post, onDelete, linked = true, onComment }: { post: P
               </a>
             ) : (
               reference
-            )}{' '}
-            ·{' '}
+            )}
+            {reference ? ' · ' : ''}
             {linked ? (
               <a href={href} className="hover:underline">
                 {timeAgo(post.createdAt)}
@@ -385,6 +389,11 @@ export function PostCard({ post, onDelete, linked = true, onComment }: { post: P
         )}
       </header>
 
+      {textOnly ? (
+        <p onDoubleClick={doubleTap} className="whitespace-pre-line px-4 pb-1 text-[17px] leading-relaxed">
+          {post.note}
+        </p>
+      ) : (
       <div className="relative select-none" onDoubleClick={doubleTap}>
         {linked ? (
           <a href={href} aria-label={`Open ${post.name}’s post on ${reference}`} onClick={(e) => e.detail > 1 && e.preventDefault()}>
@@ -397,6 +406,7 @@ export function PostCard({ post, onDelete, linked = true, onComment }: { post: P
           <Heart key={burst} aria-hidden size={96} fill="currentColor" className="heart-burst pointer-events-none absolute left-1/2 top-1/2 -ml-12 -mt-12 text-white drop-shadow-lg" />
         )}
       </div>
+      )}
 
       <div className="flex items-center px-1.5 pt-1">
         <ActionButton label={likes.liked ? 'Unlike' : 'Like'} pressed={likes.liked} onClick={() => setLike(!likes.liked)} className={likes.liked ? 'text-[#c2410c] dark:text-[#fb923c]' : ''}>

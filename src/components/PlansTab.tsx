@@ -1,6 +1,8 @@
 import { ArrowRight, Clock, PenLine, Plus, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { ARTICLES } from '../data/explore.ts';
 import { STARTER_PLANS } from '../data/plans.ts';
+import { ArticleCard } from '../screens/ArticleScreen.tsx';
 import { useMe } from '../lib/me.ts';
 import { PLAN_TOPICS, summarize, type PlanSummary, type PlanTopic } from '../lib/plan.ts';
 import { activePlans, listSharedPlans, myPlans, onPlansChange, useSharedPlansAvailable } from '../lib/planApi.ts';
@@ -79,7 +81,19 @@ export function PlansTab() {
       )}
 
       <section>
-        <h2 className="mb-1 text-xl font-semibold">Start a plan</h2>
+        <h2 className="mb-1 text-xl font-semibold">Read and reflect</h2>
+        <p className="mb-4 text-sm text-subtle">Short reads to help you find your way around the Bible.</p>
+        <ul className="-mx-5 flex gap-3 overflow-x-auto px-5 pb-2 lg:mx-0 lg:px-0">
+          {ARTICLES.map((a) => (
+            <li key={a.slug} className="shrink-0">
+              <ArticleCard article={a} wide />
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <h2 className="mb-1 text-xl font-semibold">Reading plans</h2>
         <p className="mb-4 text-sm text-subtle">A little each day, with a short guide to every reading. Your progress stays on this device{account.user ? ' and your account' : ''}.</p>
         <div role="tablist" aria-label="Themes" className="-mx-1 mb-4 flex gap-1.5 overflow-x-auto px-1 pb-1">
           <button role="tab" aria-selected={topic === 'all'} onClick={() => setTopic('all')} className={chip(topic === 'all')}>

@@ -11,6 +11,10 @@ export interface Post {
   /** The sharer's public profile id ('' for very old posts). */
   author: string;
   name: string;
+  /** The community it was posted in, if any. Community posts may be words alone, with no book. */
+  group?: string;
+  /** In a community: whether this reader may remove it (their own, or they lead the community). */
+  canRemove?: boolean;
   book: string;
   chapter: number;
   /** The verses shared; empty when the post is about the whole chapter. */
@@ -56,6 +60,28 @@ export interface Profile {
 }
 
 export type Feed = 'all' | 'following' | 'saved';
+
+export interface Group {
+  id: string;
+  title: string;
+  description: string;
+  style: VerseStyle;
+  owner: string;
+  ownerName: string;
+  members: number;
+  posts: number;
+  joined: boolean;
+  mine: boolean;
+  createdAt: number;
+}
+
+export const listGroups = (page = 1, mine = false) => call<{ groups: Group[]; more: boolean }>('GET', `/api/groups?page=${page}${mine ? '&mine=1' : ''}`, undefined, true);
+export const getGroup = (id: string, page = 1) => call<{ group: Group; posts: Post[]; more: boolean }>('GET', `/api/groups/${encodeURIComponent(id)}?page=${page}`, undefined, true);
+export const createGroup = (g: { title: string; description: string; style: VerseStyle; name: string }) => call<{ group: Group }>('POST', '/api/groups', g, true).then((r) => r.group);
+export const joinGroup = (id: string, join: boolean) => call<{ joined: boolean; members: number }>('POST', `/api/groups/${encodeURIComponent(id)}/join`, { join }, true);
+export const postInGroup = (id: string, post: Partial<NewPost> & { note: string; name: string }) =>
+  call<{ post: Post }>('POST', `/api/groups/${encodeURIComponent(id)}/posts`, post, true).then((r) => r.post);
+export const closeGroup = (id: string) => call<{ ok: true }>('DELETE', `/api/groups/${encodeURIComponent(id)}`, undefined, true);
 
 export interface NewPost {
   book: string;
