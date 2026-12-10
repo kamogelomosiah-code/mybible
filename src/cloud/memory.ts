@@ -2,6 +2,7 @@
 // It exists only so the sign-in screens can be tried quickly without any server (npm run dev:demo).
 // It is compiled in only when the build sets VITE_CLOUD=memory (npm run dev:demo); real builds never include it.
 import type { Profile } from '../lib/types.ts';
+import { hintProblem, normalizeUsername, pinProblem, usernameProblem } from '../lib/pin.ts';
 import type { Cloud, CloudUser } from './types.ts';
 
 const USERS = 'demo.users';
@@ -16,24 +17,36 @@ const read = <T>(key: string, fallback: T): T => {
   }
 };
 const write = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value));
-const fail = (code: string): never => {
-  throw { code };
+const fail = (code: string, message?: string, extra: Record<string, unknown> = {}): never => {
+  throw { code, message, ...extra };
 };
 const pause = () => new Promise((r) => setTimeout(r, 120));
 
 interface Stored {
   uid: string;
-  password: string;
+  username: string;
+  name: string;
+  pin: string; // a pretend store in this browser only: never how real accounts keep a PIN
+  hint: string;
+  wrong?: number;
 }
 
 export function createMemoryCloud(): Cloud {
   const listeners = new Set<(u: CloudUser | null) => void>();
+  const users = () => read<Record<string, Stored>>(USERS, {});
   const current = (): CloudUser | null => {
     const email = read<string | null>(SESSION, null);
-    const u = email ? read<Record<string, Stored>>(USERS, {})[email] : null;
-    return email && u ? { uid: u.uid, email } : null;
+    const u = email ? users()[email] : null;
+    return email && u ? { uid: u.uid, email, username: u.username, name: u.name } : null;
   };
   const emit = () => listeners.forEach((cb) => cb(current()));
+  const find = (login: string): [string, Stored] | null => {
+    const text = login.trim().toLowerCase();
+    const all = users();
+    if (text.includes('@') && !text.startsWith('@')) return all[text] ? [text, all[text]] : null;
+    return Object.entries(all).find(([, u]) => u.username === normalizeUsername(text)) ?? null;
+  };
+  const mask = (email: string) => email.replace(/^(.{1,2})[^@]*/, '$1•••');
 
   return {
     capabilities: { email: true },
@@ -42,21 +55,33 @@ export function createMemoryCloud(): Cloud {
       queueMicrotask(() => cb(current()));
       return () => listeners.delete(cb);
     },
-    async signUp(email, password) {
+    async signUp({ name, username, email, pin, hint }) {
       await pause();
-      const users = read<Record<string, Stored>>(USERS, {});
+      const all = users();
       const key = email.trim().toLowerCase();
-      if (users[key]) fail('auth/email-already-in-use');
-      users[key] = { uid: `demo-${Date.now().toString(36)}`, password };
-      write(USERS, users);
+      if (all[key]) fail('auth/email-already-in-use');
+      const bad = usernameProblem(username) || pinProblem(pin) || hintProblem(hint, pin);
+      if (bad) fail('auth/weak-pin', bad);
+      if (Object.values(all).some((u) => u.username === normalizeUsername(username))) fail('auth/username-taken');
+      all[key] = { uid: `demo-${Date.now().toString(36)}`, username: normalizeUsername(username), name, pin, hint: hint.trim() };
+      write(USERS, all);
       write(SESSION, key);
       emit();
     },
-    async signIn(email, password) {
+    async signIn(login, pin) {
       await pause();
-      const key = email.trim().toLowerCase();
-      const u = read<Record<string, Stored>>(USERS, {})[key];
-      if (!u || u.password !== password) fail('auth/invalid-credential');
+      const found = find(login);
+      if (!found) return fail('auth/invalid-credential');
+      const [key, u] = found;
+      const all = users();
+      if (u.pin !== pin) {
+        all[key].wrong = (u.wrong ?? 0) + 1;
+        write(USERS, all);
+        if (all[key].wrong! >= 5) fail('auth/locked', 'Too many wrong PINs. Try again in 15 minutes');
+        fail('auth/invalid-credential', undefined, { triesLeft: 5 - all[key].wrong! });
+      }
+      all[key].wrong = 0;
+      write(USERS, all);
       write(SESSION, key);
       emit();
     },
@@ -64,11 +89,30 @@ export function createMemoryCloud(): Cloud {
       localStorage.removeItem(SESSION);
       emit();
     },
-    async resetPassword() {
+    async recover(login) {
       await pause();
+      const found = find(login);
+      if (!found) return fail('auth/user-not-found');
+      return { hint: found[1].hint, email: mask(found[0]), locked: (found[1].wrong ?? 0) >= 5 };
     },
-    async confirmReset() {
+    async sendResetCode(login) {
       await pause();
+      const found = find(login);
+      if (!found) return fail('auth/user-not-found');
+      console.info('[demo] PIN reset code: 123456');
+      return mask(found[0]);
+    },
+    async confirmReset(login, code, pin, hint) {
+      await pause();
+      const found = find(login);
+      if (!found || code !== '123456') return fail('auth/invalid-action-code');
+      const bad = pinProblem(pin) || hintProblem(hint, pin);
+      if (bad) fail('auth/weak-pin', bad);
+      const all = users();
+      Object.assign(all[found[0]], { pin, hint: hint.trim(), wrong: 0 });
+      write(USERS, all);
+      write(SESSION, found[0]);
+      emit();
     },
     async loadProfile(uid) {
       await pause();

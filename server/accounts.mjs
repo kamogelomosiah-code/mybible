@@ -1,0 +1,302 @@
+// Accounts: email, username, name and a PIN, kept in MongoDB (MONGODB_URI). The PIN is never stored: only a salted
+// scrypt hash of it. Sessions are random tokens; only their SHA-256 is stored, so a copy of the database can't sign anyone in.
+//
+// Wrong PINs lock the account for a while (5 wrong in a row: 15 minutes, then 30, 60 … up to a day). The count lives in
+// the database, so restarting the server doesn't reset it. This matters because a PIN has few possible values.
+//
+// Forgetting a PIN: the person sees the hint they wrote at sign-up and can try again (wrong tries still count), or asks
+// for a 6-digit code by email and chooses a new PIN. The emailed code is sent and checked in api.mjs.
+import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+
+const scrypt = promisify(scryptCb);
+const sha256 = (s) => createHash('sha256').update(s).digest('hex');
+
+const MINUTE = 60_000;
+export const PIN_RULES = { min: 4, max: 6 };
+export const MAX_WRONG_PINS = 5;
+const FIRST_LOCK = 15 * MINUTE;
+const LONGEST_LOCK = 24 * 60 * MINUTE;
+const SESSION_DAYS = 90;
+const RESERVED = new Set(['admin', 'administrator', 'moderator', 'support', 'staff', 'official', 'root', 'system', 'bible', 'dailybible', 'god', 'jesus', 'christ', 'lord', 'me', 'you', 'null', 'undefined', 'api', 'help']);
+
+export class AccountError extends Error {
+  constructor(status, code, message, extra = {}) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    Object.assign(this, extra);
+  }
+}
+
+export const normalizeEmail = (e) => String(e ?? '').trim().toLowerCase();
+export const validEmail = (e) => e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+export const normalizeUsername = (u) => String(u ?? '').trim().replace(/^@/, '').toLowerCase();
+
+/** What is wrong with a username, or '' when it is fine. 3 to 20 letters, numbers, dots or underscores, starting with a letter. */
+export function usernameProblem(raw) {
+  const u = normalizeUsername(raw);
+  if (!u) return 'Choose a username';
+  if (u.length < 3) return 'Your username needs at least 3 characters';
+  if (u.length > 20) return 'Keep your username to 20 characters';
+  if (!/^[a-z][a-z0-9._]*$/.test(u)) return 'Use letters, numbers, dots or underscores, starting with a letter';
+  if (/[._]{2}|[._]$/.test(u)) return 'That username doesn’t work. Try another';
+  if (RESERVED.has(u.replace(/[._]/g, ''))) return 'That username is taken';
+  return '';
+}
+
+/** What is wrong with a PIN, or '' when it is fine. 4 to 6 digits, and not an easy one like 1111 or 1234. */
+export function pinProblem(raw) {
+  const pin = String(raw ?? '');
+  if (!/^\d+$/.test(pin)) return 'Your PIN is numbers only';
+  if (pin.length < PIN_RULES.min || pin.length > PIN_RULES.max) return `Use ${PIN_RULES.min} to ${PIN_RULES.max} numbers`;
+  if (/^(\d)\1+$/.test(pin)) return 'That PIN is too easy to guess. Avoid repeating one number';
+  const steps = [...pin].slice(1).map((d, i) => (Number(d) - Number(pin[i]) + 10) % 10);
+  if (steps.every((s) => s === 1) || steps.every((s) => s === 9)) return 'That PIN is too easy to guess. Avoid counting up or down';
+  return '';
+}
+
+/** What is wrong with a PIN hint, or ''. It is optional, short, and must not give the PIN away. */
+export function hintProblem(raw, pin) {
+  const hint = String(raw ?? '').trim();
+  if (!hint) return '';
+  if (hint.length > 80) return 'Keep your hint under 80 characters';
+  const digits = hint.replace(/\D/g, '');
+  const reversed = [...String(pin)].reverse().join('');
+  if (pin && (digits.includes(String(pin)) || digits.includes(reversed))) return 'Your hint can’t contain the PIN itself';
+  if (/\d{3,}/.test(hint)) return 'Leave long numbers out of your hint, so it doesn’t give the PIN away';
+  return '';
+}
+
+/** "du•••@gmail.com": enough for the owner to recognise, not enough for anyone else. */
+export function maskEmail(email) {
+  const [user, domain] = String(email).split('@');
+  if (!domain) return '';
+  return `${user.slice(0, Math.min(2, Math.max(1, user.length - 1)))}•••@${domain}`;
+}
+
+async function hashPin(pin, salt = randomBytes(16)) {
+  const key = await scrypt(String(pin), salt, 32, { N: 16384, r: 8, p: 1 });
+  return `scrypt$${salt.toString('base64')}$${key.toString('base64')}`;
+}
+
+async function pinMatches(pin, stored) {
+  const [, salt, key] = String(stored).split('$');
+  if (!salt || !key) return false;
+  const want = Buffer.from(key, 'base64');
+  const got = await scrypt(String(pin), Buffer.from(salt, 'base64'), want.length, { N: 16384, r: 8, p: 1 });
+  return timingSafeEqual(got, want);
+}
+
+const DUMMY_HASH = hashPin('0000');
+
+/**
+ * @param store  where users and sessions live: createMongoStore(uri) in production, createMemoryStore() for tests and `npm run dev:local`
+ */
+export function createAccounts({ store, now = () => Date.now() }) {
+  const view = (u) => ({ id: u.id, email: u.email, username: u.username, name: u.name || '' });
+
+  async function newSession(user) {
+    const token = randomBytes(32).toString('base64url');
+    await store.addSession({ hash: sha256(token), uid: user.id, createdAt: new Date(now()), expiresAt: new Date(now() + SESSION_DAYS * 24 * 60 * MINUTE) });
+    return { token, user: view(user) };
+  }
+
+  /** Finds an account by its email or its username. */
+  async function find(login) {
+    const text = String(login ?? '').trim();
+    if (!text || text.length > 254) return null;
+    return text.includes('@') && !text.startsWith('@') ? store.findUser({ email: normalizeEmail(text) }) : store.findUser({ username: normalizeUsername(text) });
+  }
+
+  function lockedFor(user) {
+    const left = (user.lockedUntil ?? 0) - now();
+    return left > 0 ? left : 0;
+  }
+
+  const lockedError = (ms) =>
+    new AccountError(429, 'auth/locked', `Too many wrong PINs. Try again in ${Math.ceil(ms / MINUTE)} minute${Math.ceil(ms / MINUTE) === 1 ? '' : 's'}`, { retryAfter: Math.ceil(ms / 1000) });
+
+  return {
+    async signUp({ email: rawEmail, username: rawUsername, name, pin, hint }) {
+      const email = normalizeEmail(rawEmail);
+      if (!validEmail(email)) throw new AccountError(400, 'auth/invalid-email', 'Enter a valid email address');
+      const badUser = usernameProblem(rawUsername);
+      if (badUser) throw new AccountError(400, 'auth/invalid-username', badUser);
+      const badPin = pinProblem(pin);
+      if (badPin) throw new AccountError(400, 'auth/weak-pin', badPin);
+      const badHint = hintProblem(hint, pin);
+      if (badHint) throw new AccountError(400, 'auth/bad-hint', badHint);
+      const username = normalizeUsername(rawUsername);
+      const user = {
+        id: `u${randomBytes(12).toString('hex')}`,
+        email,
+        username,
+        name: String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40),
+        pinHash: await hashPin(pin),
+        hint: String(hint ?? '').trim(),
+        wrongPins: 0,
+        locks: 0,
+        lockedUntil: 0,
+        createdAt: new Date(now()),
+      };
+      const clash = await store.addUser(user);
+      if (clash === 'email') throw new AccountError(409, 'auth/email-already-in-use', 'That email is already registered');
+      if (clash === 'username') throw new AccountError(409, 'auth/username-taken', 'That username is taken');
+      return newSession(user);
+    },
+
+    /** Email or username, and the PIN. Unknown accounts and wrong PINs get the same answer. */
+    async signIn(login, pin) {
+      const user = await find(login);
+      if (!user) {
+        await pinMatches(String(pin ?? ''), await DUMMY_HASH); // same time as a real check
+        throw new AccountError(401, 'auth/invalid-credential', 'Wrong email, username or PIN');
+      }
+      const locked = lockedFor(user);
+      if (locked) throw lockedError(locked);
+      if (/^\d{1,12}$/.test(String(pin ?? '')) && (await pinMatches(pin, user.pinHash))) {
+        if (user.wrongPins || user.locks) await store.updateUser(user.id, { wrongPins: 0, locks: 0, lockedUntil: 0 });
+        return newSession(user);
+      }
+      const wrong = (user.wrongPins ?? 0) + 1;
+      if (wrong >= MAX_WRONG_PINS) {
+        const ms = Math.min(FIRST_LOCK * 2 ** (user.locks ?? 0), LONGEST_LOCK);
+        await store.updateUser(user.id, { wrongPins: 0, locks: (user.locks ?? 0) + 1, lockedUntil: now() + ms });
+        throw lockedError(ms);
+      }
+      await store.updateUser(user.id, { wrongPins: wrong });
+      throw new AccountError(401, 'auth/invalid-credential', 'Wrong email, username or PIN', { triesLeft: MAX_WRONG_PINS - wrong });
+    },
+
+    /** The signed-in account for this token, or null. */
+    async me(token) {
+      if (typeof token !== 'string' || token.length < 20 || token.length > 200) return null;
+      const session = await store.findSession(sha256(token));
+      if (!session || new Date(session.expiresAt).getTime() <= now()) return null;
+      const user = await store.findUser({ id: session.uid });
+      return user ? view(user) : null;
+    },
+
+    async signOut(token) {
+      if (typeof token === 'string') await store.removeSession(sha256(token));
+    },
+
+    /** For "Forgot your PIN?": the hint the person wrote, and where a code would be emailed. Null when there is no such account. */
+    async recovery(login) {
+      const user = await find(login);
+      if (!user) return null;
+      return { email: user.email, maskedEmail: maskEmail(user.email), hint: user.hint || '', locked: lockedFor(user) > 0 };
+    },
+
+    /** Sets a new PIN once the emailed code has been checked: unlocks the account, ends every other session, signs in. */
+    async resetPin(email, pin, hint) {
+      const user = await store.findUser({ email: normalizeEmail(email) });
+      if (!user) throw new AccountError(400, 'auth/invalid-action-code', 'That code is wrong or has expired');
+      const badPin = pinProblem(pin);
+      if (badPin) throw new AccountError(400, 'auth/weak-pin', badPin);
+      const nextHint = hint === undefined ? '' : String(hint).trim();
+      const badHint = hintProblem(nextHint, pin);
+      if (badHint) throw new AccountError(400, 'auth/bad-hint', badHint);
+      await store.updateUser(user.id, { pinHash: await hashPin(pin), hint: nextHint, wrongPins: 0, locks: 0, lockedUntil: 0 });
+      await store.removeSessions(user.id);
+      return newSession({ ...user, hint: nextHint });
+    },
+
+    async setName(id, name) {
+      await store.updateUser(id, { name: String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40) });
+    },
+  };
+}
+
+/** Users and sessions in memory: for tests and `npm run dev:local`. Lost on restart. */
+export function createMemoryStore() {
+  const users = new Map();
+  const sessions = new Map();
+  const match = (u, q) => Object.entries(q).every(([k, v]) => u[k] === v);
+  return {
+    users,
+    async addUser(user) {
+      for (const u of users.values()) {
+        if (u.email === user.email) return 'email';
+        if (u.username === user.username) return 'username';
+      }
+      users.set(user.id, structuredClone(user));
+      return null;
+    },
+    async findUser(q) {
+      for (const u of users.values()) if (match(u, q)) return structuredClone(u);
+      return null;
+    },
+    async updateUser(id, fields) {
+      const u = users.get(id);
+      if (u) Object.assign(u, fields);
+    },
+    async addSession(s) {
+      sessions.set(s.hash, s);
+    },
+    async findSession(hash) {
+      return sessions.get(hash) ?? null;
+    },
+    async removeSession(hash) {
+      sessions.delete(hash);
+    },
+    async removeSessions(uid) {
+      for (const [h, s] of sessions) if (s.uid === uid) sessions.delete(h);
+    },
+  };
+}
+
+/**
+ * Users and sessions in MongoDB. Collections: bible_users (unique email and username) and bible_sessions (removed by
+ * MongoDB itself when they expire). The database is the one named in the URI, or "bible".
+ */
+export async function createMongoStore(uri, { dbName } = {}) {
+  const { MongoClient } = await import('mongodb');
+  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 10_000 });
+  await client.connect();
+  // The database named in the URI (…mongodb.net/mybible?…), else "bible". The driver calls an unnamed one "test".
+  const fromUri = client.options.dbName;
+  const name = client.db(dbName || (fromUri && fromUri !== 'test' ? fromUri : 'bible'));
+  const users = name.collection('bible_users');
+  const sessions = name.collection('bible_sessions');
+  await Promise.all([
+    users.createIndex({ email: 1 }, { unique: true }),
+    users.createIndex({ username: 1 }, { unique: true }),
+    users.createIndex({ id: 1 }, { unique: true }),
+    sessions.createIndex({ hash: 1 }, { unique: true }),
+    sessions.createIndex({ uid: 1 }),
+    sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+  ]);
+  const plain = (doc) => {
+    if (!doc) return null;
+    const { _id, ...rest } = doc;
+    return rest;
+  };
+  return {
+    client,
+    async addUser(user) {
+      try {
+        await users.insertOne({ ...user });
+        return null;
+      } catch (e) {
+        if (e?.code === 11000) return e.keyPattern?.username || /username/.test(e.message) ? 'username' : 'email';
+        throw e;
+      }
+    },
+    findUser: async (q) => plain(await users.findOne(q)),
+    async updateUser(id, fields) {
+      await users.updateOne({ id }, { $set: fields });
+    },
+    async addSession(s) {
+      await sessions.insertOne({ ...s });
+    },
+    findSession: async (hash) => plain(await sessions.findOne({ hash })),
+    async removeSession(hash) {
+      await sessions.deleteOne({ hash });
+    },
+    async removeSessions(uid) {
+      await sessions.deleteMany({ uid });
+    },
+  };
+}

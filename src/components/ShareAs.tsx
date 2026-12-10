@@ -1,7 +1,8 @@
-import { Eye, EyeOff } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { checkCredentials, friendlyAuthError } from '../cloud/errors.ts';
+import { checkSignIn, checkSignUp, friendlyAuthError } from '../cloud/errors.ts';
 import { nameProblem, publicName } from '../lib/names.ts';
+import { link } from '../lib/router.ts';
+import { PinField } from './PinField.tsx';
 import { getPrefs, updatePrefs, usePrefs } from '../lib/prefs.ts';
 import { useAccount } from '../state/account.tsx';
 
@@ -21,7 +22,8 @@ interface Props {
 /**
  * The account step of sharing. Reading never needs an account; sharing does, with a real first and last name
  * (others see the first name and last initial). Signed in with a full name: just the button. Signed in without one:
- * a name field. Not signed in: a short sign-up (name, email, password) right here, which shares as soon as the account is made.
+ * a name field. Not signed in: a short sign-up (name, username, email, PIN, optional hint) right here, which shares as soon as
+ * the account is made.
  */
 export function ShareAs({ action, icon, busy, onShare }: Props) {
   const account = useAccount();
@@ -29,9 +31,11 @@ export function ShareAs({ action, icon, busy, onShare }: Props) {
   const [name, setName] = useState(prefs.name);
   const [editing, setEditing] = useState(false);
   const [mode, setMode] = useState<'signup' | 'signin'>('signup');
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+  const [login, setLogin] = useState('');
+  const [pin, setPin] = useState('');
+  const [hint, setHint] = useState('');
   const [error, setError] = useState('');
   const [working, setWorking] = useState(false);
 
@@ -78,17 +82,14 @@ export function ShareAs({ action, icon, busy, onShare }: Props) {
   const creating = mode === 'signup';
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (creating) {
-      const bad = nameProblem(typedName);
-      if (bad) return setError(bad);
-    }
-    const problem = checkCredentials(email, password, creating);
+    const input = { name: typedName, username: username.trim(), email: email.trim(), pin, hint: hint.trim() };
+    const problem = creating ? checkSignUp(input) : checkSignIn(login, pin);
     if (problem) return setError(problem);
     if (!account.cloud) return setError('Still connecting. Try again in a moment');
     setError('');
     setWorking(true);
     try {
-      await (creating ? account.cloud.signUp(email, password) : account.cloud.signIn(email, password));
+      await (creating ? account.cloud.signUp(input) : account.cloud.signIn(login.trim(), pin));
       // A new account takes the name typed here. (Signing in keeps the account's own settings.)
       if (creating) updatePrefs({ name: typedName });
       // Share straight away when we have a full name; otherwise the name field shows next.
@@ -108,30 +109,33 @@ export function ShareAs({ action, icon, busy, onShare }: Props) {
           : 'Sign in to share.'}
       </p>
       <div className="space-y-3">
-        {creating && (
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="name" placeholder="First and last name" aria-label="First and last name" className={field} />
+        {creating ? (
+          <>
+            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="name" placeholder="First and last name" aria-label="First and last name" className={field} />
+            <input
+              value={username}
+              onChange={(e) => setUsername(e.target.value.replace(/\s/g, '').toLowerCase())}
+              maxLength={20}
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="Username"
+              aria-label="Username"
+              className={field}
+            />
+            <input type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" aria-label="Email" className={field} />
+            <PinField purpose="new" label="Choose a PIN (4 to 6 numbers)" value={pin} onChange={setPin} tone="page" />
+            <input value={hint} onChange={(e) => setHint(e.target.value)} maxLength={80} placeholder="PIN hint, only for you (optional)" aria-label="PIN hint (optional)" className={field} />
+          </>
+        ) : (
+          <>
+            <input value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="Email or username" aria-label="Email or username" className={field} />
+            <PinField purpose="current" value={pin} onChange={setPin} tone="page" />
+            <a href={link(`/reset?email=${encodeURIComponent(login.trim())}`)} className="block text-sm font-medium text-accent underline-offset-2 hover:underline">
+              Forgot your PIN?
+            </a>
+          </>
         )}
-        <input type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" aria-label="Email" className={field} />
-        <span className="relative block">
-          <input
-            type={showPassword ? 'text' : 'password'}
-            autoComplete={creating ? 'new-password' : 'current-password'}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder={creating ? 'Password (8 or more characters)' : 'Password'}
-            aria-label="Password"
-            className={`${field} pr-14`}
-          />
-          <button
-            type="button"
-            onClick={() => setShowPassword((s) => !s)}
-            aria-label={showPassword ? 'Hide password' : 'Show password'}
-            aria-pressed={showPassword}
-            className="absolute right-1.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-subtle hover:bg-tonal"
-          >
-            {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
-          </button>
-        </span>
       </div>
       {error && <p className="mt-2 text-sm font-medium text-[#b3261e] dark:text-[#f2b8b5]">{error}</p>}
       <button type="submit" disabled={working || busy} className={`${button} mt-3`}>

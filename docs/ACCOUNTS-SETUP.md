@@ -1,4 +1,4 @@
-# Turning on accounts (MasterAPI)
+# Turning on accounts (MongoDB + MasterAPI)
 
 The app works without any of this: everyone can read, and the place they stopped is kept on their own device.
 Doing these steps adds **sign up / sign in**, and makes **Continue reading, your name and your settings follow you to other devices**.
@@ -6,13 +6,12 @@ Doing these steps adds **sign up / sign in**, and makes **Continue reading, your
 ## How it fits together
 
 ```
-phone / computer  ──►  this site's server (npm start, on Render)  ──►  MasterAPI
-   the app               holds the MasterAPI key, nothing else           sign-up, sign-in, saved data, email codes
+phone / computer  ──►  this site's server (npm start, on Render)  ──►  MongoDB     accounts: email, username, name, PIN hash, PIN hint, sessions
+   the app               holds the keys, nothing else               ──►  MasterAPI   saved place and settings, posts, plans, email codes
 ```
 
-MasterAPI does the accounts: it creates people, checks passwords and sends the 6-digit email codes. Each person's place and settings are saved in MasterAPI
-too. The small server in `server.mjs` only passes requests along, so the MasterAPI key never reaches the browser. A static host such as GitHub Pages can
-still show the app and use the Render server for accounts (step 3).
+People sign up with **their first and last name, a username, their email and a PIN** (4 to 6 numbers), plus an optional PIN hint. They sign in with their email
+or username and the PIN. Sign-up is still only asked for when someone shares something; reading never needs an account.
 
 ## 1. Set the environment variables on Render
 
@@ -22,12 +21,13 @@ Open the Render service → **Environment** → add these, then **Save** (Render
 | --- | --- |
 | `MASTERAPI_URL` | `https://masterapi-main-h89a.onrender.com` |
 | `MASTERAPI_KEY` | your MasterAPI app key (`mk_live_…`). Keep it secret: only here, never in the code or the browser |
+| `MONGODB_URI` | your MongoDB connection string, e.g. from MongoDB Atlas (free tier is fine): `mongodb+srv://user:pass@cluster0.xxxxx.mongodb.net/bible?retryWrites=true&w=majority`. The part after `.net/` is the database name (`bible` if you leave it out). Keep it secret. In Atlas, under **Network Access**, allow Render to connect (`0.0.0.0/0`, or Render's outbound addresses) |
 | `ALLOWED_ORIGINS` | only if you also use GitHub Pages: `https://kamogelomosiah-code.github.io` (several can be separated by commas) |
 | `OPENROUTER_API_KEY` | your OpenRouter key (`sk-or-…`), for **Explain (AI)**. Keep it secret like the MasterAPI key |
 | `OPENROUTER_MODEL` | optional: any OpenRouter model id, e.g. `openai/gpt-4o-mini` (the default) |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | only if you'd rather use Google Gemini directly; ignored when `OPENROUTER_API_KEY` is set |
 
-When these are set, Settings shows an **Account** section, and sharing (a verse or a reading plan) asks people to create an account with their name. Without `MASTERAPI_URL` and `MASTERAPI_KEY` the site is a plain reader.
+When these are set, Settings shows an **Account** section, and sharing (a verse or a reading plan) asks people to create an account with their name. Without `MASTERAPI_URL` and `MASTERAPI_KEY` the site is a plain reader; without `MONGODB_URI` people can read and browse, but nobody can sign up or sign in.
 
 ## What the server also does
 
@@ -40,12 +40,13 @@ With `MASTERAPI_URL` and `MASTERAPI_KEY` set, these switch on too:
 - **Community** posts are stored in the MasterAPI collection `bible_posts`. Anyone can read them; posting needs an account (10 posts an hour each), and people
   can remove their own posts. There is no moderation screen yet: to take a post down, delete it from `bible_posts` in the MasterAPI console.
 
-## 2. Forgot password (needs one MasterAPI detail)
+## 2. Forgot your PIN
 
-MasterAPI's SDK can email a code (`otp.send` / `otp.verify`) but has no call for setting a new password after a forgotten one. So **Forgot password?** stays
-hidden until you add `MASTERAPI_RESET_PATH`: the path of a MasterAPI call that takes `{ email, password }` and sets that user's password
-(for example `/auth/reset-password`). The server only calls it after the emailed code has been checked. If MasterAPI doesn't have one, ask for it, or tell me
-and I'll switch to another approach. Signing up and in work without it.
+1. The person types their email or username and sees **the hint they wrote at sign-up**, and can try their PIN again (wrong tries still count towards the lock).
+2. If that doesn't help, **Email me a code** sends a 6-digit code (MasterAPI `otp.send`) to their email, shown masked (`du•••@gmail.com`). With the code they
+   choose a new PIN and hint. That unlocks the account and signs out every other device.
+
+The PIN itself is never stored, so nobody (not even the admin) can see it or show part of it: only a salted scrypt hash is kept.
 
 ## 3. GitHub Pages copy (optional)
 
@@ -56,7 +57,7 @@ Also set `ALLOWED_ORIGINS` on Render (step 1). Render's free plan sleeps when id
 ## 4. Try it
 
 Open the site, tap **Sign in → New here? Create an account**, and sign up. Read a chapter, then sign in on a second device or browser:
-**Continue reading** should open at the same verse, and your name and text size should be there. If you set `MASTERAPI_RESET_PATH`, try **Forgot password?** too.
+**Continue reading** should open at the same verse, and your name and text size should be there. Try **Forgot your PIN?** too.
 
 ## Try it on your computer first
 
@@ -64,21 +65,25 @@ Open the site, tap **Sign in → New here? Create an account**, and sign up. Rea
 npm run dev:local     # http://localhost:3000
 ```
 
-This starts a pretend MasterAPI in memory, the accounts server, and the website together. Emails are printed in the terminal instead of sent.
+This starts a pretend MasterAPI in memory, the accounts server (accounts kept in memory instead of MongoDB), and the website together. Emails are printed in
+the terminal instead of sent.
 Nothing is saved when you stop it.
 
-## What is stored in MasterAPI
+## What is stored where
 
-| Key | Holds |
+| Where | Holds |
 | --- | --- |
-| `bible-user-<hash of the email>` | the email, the password hash, whether the email is confirmed, when it was created |
-| `bible-profile-<user id>` | `name`, `lastBook` / `lastChapter` / `lastVerse` (the book is a short code such as `JHN`), `updatedAt`, `textSize`, `theme`, `prefsUpdatedAt` |
+| MongoDB `bible_users` | `id`, `email`, `username`, `name`, `pinHash` (salted scrypt, never the PIN), `hint`, wrong-PIN count and lock time, `createdAt` |
+| MongoDB `bible_sessions` | the SHA-256 of each sign-in token (not the token), whose account it is, when it expires; MongoDB deletes expired ones itself |
+| MasterAPI `bible-profile-<user id>` | `name`, `lastBook` / `lastChapter` / `lastVerse` (the book is a short code such as `JHN`), `updatedAt`, `textSize`, `theme`, `prefsUpdatedAt` |
 
 The newest place and the newest settings win when you sign in on a second device.
 
 ## Good to know
 
-- Sign-in lasts 30 days on a device. Changing the password (including through Forgot password) signs out every other device.
-- Too many wrong passwords or reset requests are slowed down (kept in memory, so a server restart clears the counts).
-- Two people signing up with the same email at the same moment could overwrite each other, because MasterAPI's storage has no "create only if missing". It is very unlikely; if it matters later, MasterAPI needs a conditional write.
-- Deleting an account is not in version 1. To remove one, delete its two keys in MasterAPI.
+- Sign-in lasts 90 days on a device. Signing out ends that session on the server too. Choosing a new PIN signs out every other device.
+- A PIN has few possible values, so wrong PINs are limited per account, in the database (a restart doesn't clear it): 5 wrong in a row lock the account
+  for 15 minutes, the next lock 30, then 60, up to a day. Each IP address is also limited, and so are email codes (5 wrong codes per 15 minutes, 3 emails an hour).
+- Easy PINs (1111, 1234, 9876 …) are refused, and a hint can't contain the PIN or long numbers.
+- Accounts made before the move to MongoDB (in MasterAPI) don't carry over: those people sign up again. Their old saved data stays in MasterAPI.
+- Deleting an account is not in this version. To remove one, delete it from `bible_users` (and its sessions) in MongoDB.

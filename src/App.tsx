@@ -8,7 +8,7 @@ import { useRoute } from './lib/router.ts';
 import { AdminScreen } from './screens/AdminScreen.tsx';
 import { Auth } from './screens/Auth.tsx';
 import { ProfileScreen } from './screens/ProfileScreen.tsx';
-import { ResetPassword } from './screens/ResetPassword.tsx';
+import { ForgotPin } from './screens/ForgotPin.tsx';
 import { Books } from './screens/Books.tsx';
 import { Home } from './screens/Home.tsx';
 import { NewPlan } from './screens/NewPlan.tsx';
@@ -76,7 +76,7 @@ export default function App() {
         break;
       default:
         applySeo({
-          title: `${{ settings: 'Settings', signin: 'Sign in', signup: 'Create an account', reset: 'Reset password' }[route.name]} – ${APP_NAME}`,
+          title: `${{ settings: 'Settings', signin: 'Sign in', signup: 'Create an account', reset: 'Forgot your PIN' }[route.name]} – ${APP_NAME}`,
           description: 'Keep your place, highlights and settings on every device. Reading never needs an account.',
           path: `${route.name}/`,
           noindex: true,
@@ -96,7 +96,7 @@ export default function App() {
       screen = <Auth key={route.name} mode={route.name} />; // key: switching sign in / sign up starts a clean form
       break;
     case 'reset':
-      screen = <ResetPassword email={route.email} />;
+      screen = <ForgotPin login={route.email} />;
       break;
     case 'books':
       screen = <Books book={route.book} />;
