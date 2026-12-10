@@ -36,7 +36,7 @@ npm start            # serves dist/ on $PORT (what Render runs)
 ## Turning on real accounts
 
 Without settings the site is a plain reader. Accounts need the small server in `server.mjs`. People sign up with their name, a username, their email and a
-PIN, kept in **MongoDB** (`MONGODB_URI`); MasterAPI keeps saved data, posts and plans and emails the PIN reset codes. Follow
+PIN. Your **MasterAPI** keeps the accounts (only a hash of the PIN), saved data, posts and plans, and emails the PIN reset codes. Follow
 **[docs/ACCOUNTS-SETUP.md](docs/ACCOUNTS-SETUP.md)**.
 
 ## Hosting

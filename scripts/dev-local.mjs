@@ -12,7 +12,6 @@ const env = {
   ...process.env,
   MASTERAPI_URL: 'http://localhost:4500',
   MASTERAPI_KEY: 'dev-key',
-  MONGODB_URI: 'memory', // accounts in memory; set a real MongoDB connection string here to try it
   PORT: '3001',
   // Sign up as admin@example.com to try reviewing plans.
   ADMIN_EMAILS: 'admin@example.com',

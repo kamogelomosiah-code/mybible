@@ -2,11 +2,11 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createApi } from './api.mjs';
-import { createAccounts, createMemoryStore } from './accounts.mjs';
+import { createAccounts, createMasterStore } from './accounts.mjs';
 import { createMasterApi } from './masterapi.mjs';
 import { createMockMasterApi } from './mockMasterApi.mjs';
 
-let mock, kvServer, site, base, clock, userStore;
+let mock, kvServer, site, base, clock;
 
 const listen = (server) => new Promise((r) => server.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${server.address().port}`)));
 
@@ -16,8 +16,7 @@ before(async () => {
   const kvUrl = await listen(kvServer);
   clock = Date.now();
   const master = createMasterApi({ url: kvUrl, key: 'k' });
-  userStore = createMemoryStore();
-  const accounts = createAccounts({ store: userStore, now: () => clock });
+  const accounts = createAccounts({ store: createMasterStore(master), now: () => clock });
   const bibleText = (b, c) => (b === 'PSA' && c === 23 ? ['The LORD is my shepherd; I shall not want.', 'He makes me lie down in green pastures.'] : null);
   const api = createApi({ master, accounts, bibleText, allowedOrigins: ['https://pages.example.org'], admins: ['Admin@Example.com'], ipLimit: 1000, now: () => clock, log: { warn() {}, error() {} } });
   site = createServer(async (req, res) => {
@@ -68,7 +67,7 @@ test('health says accounts are on and whether PIN reset by email works', async (
 test('sign up returns a session; the PIN is stored only as a salted hash', async () => {
   const a = await signUp('Nadine@Example.com', '582914', { username: 'Nadine_M', name: 'Nadine Mosia', hint: 'grandma’s house number twice' });
   assert.ok(a.token);
-  const saved = [...userStore.users.values()].find((u) => u.email === 'nadine@example.com');
+  const saved = [...mock.store.values()].find((u) => u && u.email === 'nadine@example.com' && u.pinHash);
   assert.ok(saved.pinHash.startsWith('scrypt$'));
   assert.ok(!JSON.stringify(saved).includes('582914'));
   assert.ok(![...mock.store.values()].some((v) => JSON.stringify(v).includes('582914')));

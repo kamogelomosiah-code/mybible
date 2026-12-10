@@ -1,5 +1,5 @@
-// The accounts and saved-place API. Accounts (email, username, name, hashed PIN) live in MongoDB (server/accounts.mjs);
-// saved data lives in MasterAPI. This server holds the keys and is the only thing that talks to either.
+// The accounts and saved-place API. Accounts (email, username, name, hashed PIN) and saved data
+// live in MasterAPI (server/accounts.mjs). This server holds the keys and is the only thing that talks to either.
 //   GET  /api/health                health and what is switched on
 //   POST /api/auth/signup           { name, username, email, pin, hint } -> { token, user }
 //   POST /api/auth/signin           { login (email or username), pin }  -> { token, user }   (5 wrong PINs lock the account a while)

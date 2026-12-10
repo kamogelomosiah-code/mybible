@@ -1,4 +1,4 @@
-// Accounts: email, username, name and a PIN, kept in MongoDB (MONGODB_URI). The PIN is never stored: only a salted
+// Accounts: email, username, name and a PIN, saved in MasterAPI (see createMasterStore below). The PIN is never stored: only a salted
 // scrypt hash of it. Sessions are random tokens; only their SHA-256 is stored, so a copy of the database can't sign anyone in.
 //
 // Wrong PINs lock the account for a while (5 wrong in a row: 15 minutes, then 30, 60 … up to a day). The count lives in
@@ -91,7 +91,7 @@ async function pinMatches(pin, stored) {
 const DUMMY_HASH = hashPin('0000');
 
 /**
- * @param store  where users and sessions live: createMongoStore(uri) in production, createMemoryStore() for tests and `npm run dev:local`
+ * @param store  where users and sessions live: createMasterStore(master)
  */
 export function createAccounts({ store, now = () => Date.now() }) {
   const view = (u) => ({ id: u.id, email: u.email, username: u.username, name: u.name || '' });
@@ -209,94 +209,92 @@ export function createAccounts({ store, now = () => Date.now() }) {
   };
 }
 
-/** Users and sessions in memory: for tests and `npm run dev:local`. Lost on restart. */
-export function createMemoryStore() {
-  const users = new Map();
-  const sessions = new Map();
-  const match = (u, q) => Object.entries(q).every(([k, v]) => u[k] === v);
-  return {
-    users,
-    async addUser(user) {
-      for (const u of users.values()) {
-        if (u.email === user.email) return 'email';
-        if (u.username === user.username) return 'username';
-      }
-      users.set(user.id, structuredClone(user));
-      return null;
-    },
-    async findUser(q) {
-      for (const u of users.values()) if (match(u, q)) return structuredClone(u);
-      return null;
-    },
-    async updateUser(id, fields) {
-      const u = users.get(id);
-      if (u) Object.assign(u, fields);
-    },
-    async addSession(s) {
-      sessions.set(s.hash, s);
-    },
-    async findSession(hash) {
-      return sessions.get(hash) ?? null;
-    },
-    async removeSession(hash) {
-      sessions.delete(hash);
-    },
-    async removeSessions(uid) {
-      for (const [h, s] of sessions) if (s.uid === uid) sessions.delete(h);
-    },
-  };
-}
-
 /**
- * Users and sessions in MongoDB. Collections: bible_users (unique email and username) and bible_sessions (removed by
- * MongoDB itself when they expire). The database is the one named in the URI, or "bible".
+ * Users and sessions saved in MasterAPI's key/value store, through this server (which holds the key). Keys:
+ *   bible-acct-<id>                     the account (email, username, name, PIN hash, hint, lock state)
+ *   bible-acct-email-<sha256 of email>  { id }  so sign-in by email finds the account
+ *   bible-acct-user-<sha256 of username> { id } same for the username
+ *   bible-sess-<sha256 of token>        { uid, expiresAt }
+ *   bible-acct-sessions-<id>            { hashes } so a new PIN can end every session
+ * MasterAPI has no "write only if missing", so sign-ups run one at a time here; this server is the only writer, which also
+ * lets it keep a memory copy and skip a round trip on most requests.
  */
-export async function createMongoStore(uri, { dbName } = {}) {
-  const { MongoClient } = await import('mongodb');
-  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 10_000 });
-  await client.connect();
-  // The database named in the URI (…mongodb.net/mybible?…), else "bible". The driver calls an unnamed one "test".
-  const fromUri = client.options.dbName;
-  const name = client.db(dbName || (fromUri && fromUri !== 'test' ? fromUri : 'bible'));
-  const users = name.collection('bible_users');
-  const sessions = name.collection('bible_sessions');
-  await Promise.all([
-    users.createIndex({ email: 1 }, { unique: true }),
-    users.createIndex({ username: 1 }, { unique: true }),
-    users.createIndex({ id: 1 }, { unique: true }),
-    sessions.createIndex({ hash: 1 }, { unique: true }),
-    sessions.createIndex({ uid: 1 }),
-    sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
-  ]);
-  const plain = (doc) => {
-    if (!doc) return null;
-    const { _id, ...rest } = doc;
-    return rest;
+export function createMasterStore(master, { max = 5000 } = {}) {
+  const cache = new Map();
+  const remember = (k, v) => {
+    cache.set(k, v);
+    if (cache.size > max) cache.delete(cache.keys().next().value);
+    return v;
   };
+  const get = async (k) => (cache.has(k) ? cache.get(k) : remember(k, (await master.kvGet(k)) ?? null));
+  const put = async (k, v) => {
+    await master.kvPut(k, v);
+    remember(k, v);
+  };
+  let queue = Promise.resolve();
+  const oneAtATime = (fn) => {
+    const run = queue.then(fn);
+    queue = run.catch(() => {});
+    return run;
+  };
+  const userKey = (id) => `bible-acct-${id}`;
+  const emailKey = (email) => `bible-acct-email-${sha256(email)}`;
+  const nameKey = (username) => `bible-acct-user-${sha256(username)}`;
+  const sessKey = (hash) => `bible-sess-${hash}`;
+  const listKey = (id) => `bible-acct-sessions-${id}`;
+  const deleted = (v) => !v || v.deleted;
+
+  async function findUser(q) {
+    let id = q.id;
+    if (q.email !== undefined) id = (await get(emailKey(q.email)))?.id;
+    else if (q.username !== undefined) id = (await get(nameKey(q.username)))?.id;
+    if (!id || !/^u[0-9a-f]{24}$/.test(id)) return null;
+    const u = await get(userKey(id));
+    return deleted(u) ? null : structuredClone(u);
+  }
+
   return {
-    client,
-    async addUser(user) {
-      try {
-        await users.insertOne({ ...user });
+    addUser: (user) =>
+      oneAtATime(async () => {
+        if (!deleted(await get(emailKey(user.email)))) return 'email';
+        if (!deleted(await get(nameKey(user.username)))) return 'username';
+        await put(userKey(user.id), { ...user, createdAt: +new Date(user.createdAt) });
+        await put(nameKey(user.username), { id: user.id });
+        await put(emailKey(user.email), { id: user.id });
         return null;
-      } catch (e) {
-        if (e?.code === 11000) return e.keyPattern?.username || /username/.test(e.message) ? 'username' : 'email';
-        throw e;
-      }
+      }),
+    findUser,
+    updateUser: (id, fields) =>
+      oneAtATime(async () => {
+        const u = await get(userKey(id));
+        if (!deleted(u)) await put(userKey(id), { ...u, ...fields });
+      }),
+    addSession: (s) =>
+      oneAtATime(async () => {
+        await put(sessKey(s.hash), { uid: s.uid, createdAt: +new Date(s.createdAt), expiresAt: +new Date(s.expiresAt) });
+        const list = (await get(listKey(s.uid)))?.hashes ?? [];
+        // Keep the newest 50 sign-ins per account; older ones are ended.
+        const keep = [...list.filter((h) => h !== s.hash), s.hash];
+        for (const h of keep.splice(0, Math.max(0, keep.length - 50))) await put(sessKey(h), { deleted: true });
+        await put(listKey(s.uid), { hashes: keep });
+      }),
+    async findSession(hash) {
+      if (!/^[0-9a-f]{64}$/.test(hash)) return null;
+      const v = await get(sessKey(hash));
+      return deleted(v) ? null : v;
     },
-    findUser: async (q) => plain(await users.findOne(q)),
-    async updateUser(id, fields) {
-      await users.updateOne({ id }, { $set: fields });
-    },
-    async addSession(s) {
-      await sessions.insertOne({ ...s });
-    },
-    findSession: async (hash) => plain(await sessions.findOne({ hash })),
-    async removeSession(hash) {
-      await sessions.deleteOne({ hash });
-    },
-    async removeSessions(uid) {
-      await sessions.deleteMany({ uid });
-    },
+    removeSession: (hash) =>
+      oneAtATime(async () => {
+        const v = await get(sessKey(hash));
+        if (deleted(v)) return;
+        await put(sessKey(hash), { deleted: true });
+        const list = (await get(listKey(v.uid)))?.hashes ?? [];
+        await put(listKey(v.uid), { hashes: list.filter((h) => h !== hash) });
+      }),
+    removeSessions: (uid) =>
+      oneAtATime(async () => {
+        for (const h of (await get(listKey(uid)))?.hashes ?? []) await put(sessKey(h), { deleted: true });
+        await put(listKey(uid), { hashes: [] });
+      }),
   };
 }
