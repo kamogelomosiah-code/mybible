@@ -51,7 +51,7 @@ export function createOpenRouter({ apiKey, model = DEFAULT_OPENROUTER_MODEL, fet
     name: 'openrouter',
     model,
     /** Yields pieces of the answer as they arrive. */
-    async stream({ prompt, system }) {
+    async stream({ prompt, system, maxTokens = 600 }) {
       const res = await fetchImpl(`${base}/responses`, {
         method: 'POST',
         headers: {
@@ -67,7 +67,7 @@ export function createOpenRouter({ apiKey, model = DEFAULT_OPENROUTER_MODEL, fet
           input: prompt,
           ...(system ? { instructions: system } : {}),
           stream: true,
-          max_output_tokens: 600, // answers are asked to be under 70 words; this is only a safety cap
+          max_output_tokens: maxTokens, // a safety cap: Explain answers are asked to be under 70 words, chapter overviews get more room
         }),
         signal: AbortSignal.timeout(90_000),
       });

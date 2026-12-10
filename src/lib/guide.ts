@@ -1,4 +1,4 @@
-// Chapter guides: a short overview of a chapter (or part of one), its key verses and what they say together.
+// Chapter guides: a scannable overview of a chapter (or part of one) shown before it is read.
 // The server writes each one with AI the first time anyone asks, saves it, and gives everyone the same one after that.
 import { useEffect, useState } from 'react';
 import { serverInfo } from '../cloud/api.ts';
@@ -10,12 +10,32 @@ export interface Guide {
   chapter: number;
   from: number;
   to: number;
+  /** A short headline for the passage, e.g. "A midnight talk about new birth". */
+  title?: string;
   /** What is happening and why it matters, in two or three sentences. */
   summary: string;
+  /** Where this sits in the book's story, and any background that unlocks it. */
+  background?: string;
+  /** How the passage unfolds: its parts in order, each with a verse range. */
+  flow?: { from: number; to: number; title: string }[];
+  /** Who matters here, each with a short note. */
+  people?: { name: string; note: string }[];
+  /** Two to four key themes, a word or three each. */
+  themes?: string[];
   /** The two or three verses that matter most, each with a sentence on what it means. */
   keyVerses: { verse: number; why: string }[];
-  /** How those verses fit together: what the passage teaches as a whole. */
+  /** Things to notice while reading. */
+  watchFor?: string[];
+  /** The big idea of the passage. */
   together: string;
+  /** One question to carry while reading. */
+  reflect?: string;
+}
+
+/** Minutes to read some verses, at an easy pace (about 200 words a minute), at least 1. */
+export function readingMinutes(verses: (string | null | undefined)[] | null | undefined): number {
+  const words = (verses ?? []).reduce((n, v) => n + (v ? v.split(/\s+/).filter(Boolean).length : 0), 0);
+  return Math.max(1, Math.round(words / 200));
 }
 
 const memory = new Map<string, Promise<Guide>>();
