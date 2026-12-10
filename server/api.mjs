@@ -56,19 +56,46 @@ const MAX_PASSWORD = 200;
 const MAX_BODY = 256 * 1024; // highlights can be a few thousand entries
 const MAX_HIGHLIGHTS = 5000;
 
-const AI_SYSTEM =
-  'You help everyday readers understand the Bible. Be short and straight to the point: answer in at most three short sentences (under 70 words), ' +
-  'in plain, warm English. Explain the selected passage in the context of the whole chapter. Where useful, connect it to ordinary life with a clear, familiar metaphor. ' +
-  'Start with the answer itself: no greeting, no "Great question", no repeating the question or the verse, no summary at the end. ' +
-  'No headings or lists unless asked. Stay faithful to the text and to mainstream Christian scholarship; if traditions differ, say so in a few words. ' +
-  'Do not invent quotes, dates or facts. Do not preach or pressure. Name another passage (book chapter:verse) only when it really helps.';
+const AI_SYSTEM = [
+  'You help everyday readers understand the Bible, like a wise friend who knows it well. Be short and straight to the point:',
+  'at most three short sentences (under 70 words), in plain, warm English a 14 year old understands.',
+  'Start with the answer itself: no greeting, no "Great question", no repeating the question or the verse, no summary at the end. No headings or lists unless asked.',
+  'Be specific to THIS passage: use the chapter around it, the chapter overview when one is given, and the earlier answer when the reader follows up. Never give an answer that would fit any verse.',
+  'One concrete detail beats general comments: a word in the original Hebrew or Greek, a custom of the time, or a link to another passage (book chapter:verse) when it truly sheds light.',
+  'Where useful, connect it to ordinary life with a clear, familiar picture.',
+  'If a passage is hard or troubling, say so honestly and kindly instead of smoothing it over. Where Christian traditions differ, say so in a few words.',
+  'Stay faithful to the text and to mainstream Christian scholarship. Do not invent quotes, dates or facts; if you are not sure, say so. Do not preach or pressure.',
+].join(' ');
 const AI_KINDS = {
-  meaning: 'What does this mean? Say it simply.',
-  context: 'What background helps here: who wrote it, to whom, and what is happening around it?',
-  apply: 'How could someone live this out today? One or two practical thoughts.',
+  meaning: 'What does this mean? Say it simply, in the flow of the chapter.',
+  context: 'What background unlocks this: who wrote it, to whom, what is happening around it, and one custom or fact of the time that helps?',
+  apply: 'How could someone live this out this week? One or two concrete, practical ideas.',
+  words: 'Pick the one or two words here that matter most in the original Hebrew or Greek. Give each word (transliterated), its sense, and what it adds to the passage.',
   question: '',
   translate: '',
 };
+/**
+ * The prompt for Explain: the passage, its chapter, the chapter overview when one is already written (so answers fit
+ * the chapter's story), and the reader's earlier question and answer when this is a follow-up.
+ */
+export async function explainPrompt({ guides, body, kind, reference, translation, text, context, question }) {
+  const book = typeof body.book === 'string' ? body.book : '';
+  const chapter = Number.isInteger(body.chapter) ? body.chapter : 0;
+  const overview = book && chapter ? await guides.peek(book, chapter).catch(() => null) : null;
+  const prev = body.previous && typeof body.previous === 'object' ? body.previous : null;
+  const prevQ = typeof prev?.question === 'string' ? prev.question.trim().slice(0, 300) : '';
+  const prevA = typeof prev?.answer === 'string' ? prev.answer.trim().slice(0, 1500) : '';
+  const parts = [`${reference}${translation ? ` (${translation})` : ''}:\n"${text}"`];
+  if (context) parts.push(`Full chapter for context:\n"${context}"`);
+  if (overview) {
+    const flow = (overview.flow || []).map((f) => `${f.from}–${f.to} ${f.title}`).join('; ');
+    parts.push(`Chapter overview: ${overview.summary}${overview.background ? ` ${overview.background}` : ''}${flow ? ` Parts: ${flow}.` : ''}${overview.together ? ` Big idea: ${overview.together}` : ''}`);
+  }
+  if (kind === 'question' && prevQ && prevA) parts.push(`The reader asked before: "${prevQ}"\nYou answered: "${prevA}"\nNow they follow up. Build on that answer; do not repeat it.`);
+  parts.push(kind === 'question' ? question : AI_KINDS[kind]);
+  return parts.join('\n\n');
+}
+
 const HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'pink'];
 /** Looks a shared verse can have (the same as the verse image themes in src/lib/verseImage.ts). */
 export const VERSE_STYLES = ['paper', 'sand', 'sage', 'sky', 'night', 'lavender', 'rose', 'ocean', 'mint', 'sunset'];
@@ -1006,7 +1033,7 @@ export function createApi({
     const translation = typeof body.translation === 'string' ? body.translation.slice(0, 40) : '';
     const prompt = kind === 'translate'
       ? `Translate this Bible passage into ${targetLanguage}. Preserve its meaning and tone. Return only the translation, with no commentary.\n\n${reference}${translation ? ` (${translation})` : ''}:\n"${text}"`
-      : `${reference}${translation ? ` (${translation})` : ''}:\n"${text}"${context ? `\n\nFull chapter for context:\n"${context}"` : ''}\n\n${kind === 'question' ? question : AI_KINDS[kind]}`;
+      : await explainPrompt({ guides, body, kind, reference, translation, text, context, question });
     const system = kind === 'translate'
       ? 'Translate Bible passages faithfully into the requested language. Preserve meaning and tone. Return only the translation.'
       : AI_SYSTEM;
