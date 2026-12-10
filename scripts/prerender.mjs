@@ -108,8 +108,12 @@ page(
 // The other screens are app-only: they get their own titles, and the private ones are kept out of search results.
 const shells = [
   ['community/', `Community – ${app}`, 'Verses readers shared, and what they took from them.', false],
+  ['explore/', `Explore: reading plans and short reads – ${app}`, 'Creative Bible reading plans and short reads: promises and how they came true, the story behind the psalms, the names of God, and where to start.', false],
   ['plans/', `Bible reading plans – ${app}`, 'Free Bible reading plans: a Gospel in three weeks, Psalms for hard days, the New Testament in 90 days, the whole Bible in a year, and plans readers share.', false],
   ['plans/new/', `New reading plan – ${app}`, 'Make a Bible reading plan and share it.', true],
+  ['admin/', `Review plans – ${app}`, 'Plans waiting for review.', true],
+  ['groups/', `Communities – ${app}`, 'Churches, study groups and friends reading the Bible together.', false],
+  ['groups/new/', `Start a community – ${app}`, 'Start a community for your church or group.', true],
   ['books/', `The Bible: all 66 books – ${app}`, 'Every book of the Old and New Testament. Choose one to start reading.', false],
   ['settings/', `Settings – ${app}`, 'Text size, light or dark, and your name.', true],
   ['signin/', `Sign in – ${app}`, 'Sign in to keep your place, highlights and settings on every device.', true],
@@ -120,6 +124,10 @@ const shells = [
 const starterPlans = [...readFileSync(here('src/data/plans.ts'), 'utf8').matchAll(/id: '([\w-]+)',\s*title: '([^']+)',\s*description: '([^']+)'/g)];
 if (starterPlans.length < 5) throw new Error(`expected the starter reading plans in src/data/plans.ts, found ${starterPlans.length}`);
 for (const [, id, title, description] of starterPlans) shells.push([`plans/${id}/`, `${title}: reading plan – ${app}`, description, false]);
+// Each Explore article gets its own page.
+const articles = [...readFileSync(here('src/data/explore.ts'), 'utf8').matchAll(/slug: '([\w-]+)',\s*title: '([^']+)',\s*summary: '([^']+)'/g)];
+if (articles.length < 3) throw new Error(`expected the Explore articles in src/data/explore.ts, found ${articles.length}`);
+for (const [, slug, title, summary] of articles) shells.push([`explore/${slug}/`, `${title} – ${app}`, summary, false]);
 for (const [path, title, description, noindex] of shells) {
   page(path, seoTags({ site, app, title, description, path, noindex }), '');
   if (!noindex) urls.push({ path, priority: '0.5' });

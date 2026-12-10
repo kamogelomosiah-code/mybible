@@ -59,7 +59,21 @@ export interface NewPlan {
   title: string;
   description: string;
   days: Reading[][];
+  dayTitles?: string[];
+  illustration?: string;
   name: string;
+}
+
+/** Plans this reader shared, with where each is in review. */
+export const myPlans = () => call<{ plans: PlanSummary[] }>('GET', '/api/plans/mine').then((r) => r.plans);
+
+/** The signed-in reader's profile id, whether they review plans, and how many are waiting. */
+export const meStatus = () => call<{ author: string; admin: boolean; pending: number }>('GET', '/api/me');
+export const pendingPlans = () => call<{ plans: Plan[] }>('GET', '/api/admin/plans').then((r) => r.plans);
+export async function reviewPlan(id: string, decision: 'approve' | 'reject', reason = ''): Promise<Plan> {
+  const { plan } = await call<{ plan: Plan }>('POST', `/api/admin/plans/${encodeURIComponent(id)}`, { decision, reason });
+  plansChanged();
+  return plan;
 }
 
 export async function sharePlan(p: NewPlan): Promise<Plan> {

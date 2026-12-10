@@ -19,12 +19,30 @@
 //   POST /api/posts/<id>/like       { liked } (X-Reader-Id header, or signed in) -> { likes, liked }
 //   GET  /api/guide?book=JHN&chapter=3[&from=1&to=21]  chapter overview + key verses (AI, saved once) -> { guide }
 //   POST /api/presence              { id, book }                        -> { count } readers of that book right now
+//   GET  /api/posts?feed=following|saved   posts from people this reader follows, or posts they saved
+//   POST /api/posts/<id>/save       { saved } (X-Reader-Id header, or signed in) -> { saved }
+//   GET  /api/posts/<id>/comments   comments on a post (anyone)          -> { comments }
+//   POST /api/posts/<id>/comments   (Bearer token) { text, name }        -> { comment, count }
+//   DELETE /api/posts/<id>/comments/<cid>  (the commenter, the post's author or an admin) -> { ok, count }
+//   GET  /api/users/<author id>     a reader's public profile, posts and plans -> { profile, posts, plans }
+//   POST /api/users/<author id>/follow { follow } (X-Reader-Id or signed in) -> { followed, followers }
+//   GET  /api/plans/mine            (Bearer token) plans I shared, with their review status -> { plans }
+//   GET  /api/groups[?mine=1]       communities (anyone)                 -> { groups, more }
+//   POST /api/groups                (Bearer token) { title, description, style, name } -> { group }
+//   GET  /api/groups/<id>           a community and its posts            -> { group, posts, more }
+//   POST /api/groups/<id>/join      { join } (X-Reader-Id or signed in)  -> { joined, members }
+//   POST /api/groups/<id>/posts     (Bearer token) words, a verse, or both -> { post }
+//   DELETE /api/groups/<id>         (its founder or an admin)            -> { ok }
+//   GET  /api/me                    (Bearer token) my profile id, whether I'm an admin, how many plans wait -> { author, admin, pending }
+//   GET  /api/admin/plans           (admin) plans waiting for review, with their days -> { plans }
+//   POST /api/admin/plans/<id>      (admin) { decision: 'approve' | 'reject', reason } -> { plan }
 //   POST /api/ai/explain            { kind, reference, text, ... }      -> stream of { delta } … { done }  (OpenRouter or Gemini when their key is set)
 import { createHash } from 'node:crypto';
 import { MasterError } from './masterapi.mjs';
 import { createGuides } from './guides.mjs';
 import { aiCheck, isVulgar, nameProblem, publicName } from './moderation.mjs';
-import { cleanPlanDays, cleanPlanProgress, PLAN_ID_RE, PLAN_LIMITS } from './plans.mjs';
+import { createKvStore } from './kvstore.mjs';
+import { cleanDayTitles, cleanPlanDays, cleanPlanProgress, PLAN_ID_RE, PLAN_LIMITS, PLAN_PICTURES } from './plans.mjs';
 import { createPresence } from './presence.mjs';
 import { createLimiter } from './ratelimit.mjs';
 
@@ -118,6 +136,10 @@ export function cleanProfile(input, now = Date.now()) {
         if (typeof v !== 'string' || v.length > 40) throw bad(k);
         out.name = v;
         break;
+      case 'bio':
+        if (typeof v !== 'string' || v.length > 160) throw bad(k);
+        out.bio = v.replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, '').trim();
+        break;
       case 'lastBook':
         if (typeof v !== 'string' || !/^[0-9A-Z]{3}$/.test(v)) throw bad(k);
         out.lastBook = v;
@@ -178,6 +200,8 @@ export function createApi({
   bibleText = () => null,
   /** Whether each note is also checked by the AI before it is shared. */
   aiModeration = true,
+  /** Emails of the people who review shared plans and can remove anything (ADMIN_EMAILS). */
+  admins = [],
   trustProxy = false,
   ipLimit = 40,
   aiLimit = 30,
@@ -196,6 +220,7 @@ export function createApi({
   const dailyVerseFlights = new Map();
   const postsPerUser = createLimiter(10, 60 * MINUTE, now);
   const plansPerUser = createLimiter(10, 60 * MINUTE, now);
+  const commentsPerUser = createLimiter(30, 60 * MINUTE, now);
   const guidesPerIp = createLimiter(40, 60 * MINUTE, now);
   const presencePerIp = createLimiter(600, 60 * MINUTE, now);
   const likesPerIp = createLimiter(120, 60 * MINUTE, now);
@@ -203,6 +228,12 @@ export function createApi({
   const presence = createPresence({ now });
 
   const uidOf = (u) => String(u.id ?? u._id ?? u.uid ?? sha256(normalizeEmail(u.email)));
+  /** The id others see for a reader (profiles, follows): derived from the account id, which itself is never published. */
+  const aidOf = (uid) => sha256(`author:${uid}`).slice(0, 20);
+  const AID_RE = /^[a-f0-9]{20}$/;
+  const adminEmails = new Set(admins.map(normalizeEmail).filter(Boolean));
+  const isAdmin = (u) => Boolean(u && adminEmails.has(normalizeEmail(u.email)));
+  const kv = createKvStore(master);
   const publicUser = (u) => ({ uid: uidOf(u), email: normalizeEmail(u.email) });
 
   const checkPasswordRule = (password) => {
@@ -262,7 +293,7 @@ export function createApi({
   }
 
   const routes = {
-    'GET /api/health': async () => ({ ok: true, accounts: true, email: master.canResetPassword, ai: true, community: true, plans: true, guides: true, presence: true, likes: true }),
+    'GET /api/health': async () => ({ ok: true, accounts: true, email: master.canResetPassword, ai: true, community: true, plans: true, guides: true, presence: true, likes: true, social: true, reviews: true, groups: true }),
 
     'POST /api/auth/signup': async (req, body) => {
       const email = normalizeEmail(body.email);
@@ -324,13 +355,24 @@ export function createApi({
       const user = await requireUser(req);
       const fields = cleanProfile(body, now());
       const key = profileKey(uidOf(user));
+      if (fields.bio && (isVulgar(fields.bio) || containsProfanity(fields.bio))) throw new HttpError(400, 'share/not-allowed', 'Please keep it kind and clean. Some words in this can’t be shared here');
       const merged = { ...((await master.kvGet(key)) ?? {}), ...fields };
       await master.kvPut(key, merged);
+      if ('name' in fields || 'bio' in fields) await savePublicProfile(uidOf(user), { name: merged.name, bio: merged.bio });
       return { profile: merged };
     },
   };
 
   const POSTS = 'bible_posts';
+  const GROUPS = 'bible_groups';
+  const GROUP_POSTS = 'bible_group_posts';
+  /** A post in the main feed, or in a community. Ids are unique across both. */
+  async function findPost(id) {
+    const doc = await master.dataGet(POSTS, id);
+    if (doc) return doc;
+    const g = await master.dataGet(GROUP_POSTS, id);
+    return g ? { ...g, _collection: GROUP_POSTS } : null;
+  }
   const PAGE = 20;
   const clean = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, max) : '');
   const containsProfanity = (value) => {
@@ -359,8 +401,10 @@ export function createApi({
     }
   }
 
-  const publicPost = (d, viewerUid, likes = { count: 0, liked: false }) => ({
+  const publicPost = (d, viewerUid, likes = { count: 0, liked: false }, extra = {}) => ({
     id: String(d.id ?? d._id),
+    author: d.uid ? aidOf(d.uid) : '',
+    ...(d.group ? { group: d.group } : {}),
     name: d.name || 'A reader',
     book: d.book,
     chapter: d.chapter,
@@ -372,6 +416,9 @@ export function createApi({
     createdAt: d.createdAt,
     likes: likes.count,
     liked: likes.liked,
+    comments: extra.comments ?? 0,
+    saved: Boolean(extra.saved),
+    followed: Boolean(extra.followed),
     mine: Boolean(viewerUid && d.uid === viewerUid),
   });
 
@@ -390,7 +437,7 @@ export function createApi({
   async function checkWords(...texts) {
     const all = texts.filter(Boolean).join('\n');
     if (!all) return;
-    if (isVulgar(all) || (aiModeration && (await aiCheck(ai, all, log)))) {
+    if (isVulgar(all) || containsProfanity(all) || (aiModeration && (await aiCheck(ai, all, log)))) {
       throw new HttpError(400, 'share/not-allowed', 'Please keep it kind and clean. Some words in this can’t be shared here');
     }
   }
@@ -419,28 +466,194 @@ export function createApi({
     return { count: set.size, liked: Boolean(liker && set.has(liker)) };
   };
 
+  /** Who is looking: a signed-in account, or this browser's random reader id (for likes, saves and follows). */
+  async function viewerOf(req) {
+    const user = await optionalUser(req);
+    const uid = user ? uidOf(user) : null;
+    const rid = String(req.headers['x-reader-id'] || '');
+    const key = uid ? `u-${aidOf(uid)}` : /^[A-Za-z0-9_-]{16,64}$/.test(rid) ? `r-${sha256(rid).slice(0, 32)}` : null;
+    return { user, uid, aid: uid ? aidOf(uid) : null, key, admin: isAdmin(user) };
+  }
+
+  const commentsKey = (id) => `bible-comments-${id}`;
+  const savedKey = (key) => `bible-saved-${key}`;
+  const userPostsKey = (aid) => `bible-user-posts-${aid}`;
+  const userPlansKey = (aid) => `bible-user-plans-${aid}`;
+  const publicProfileKey = (aid) => `bible-public-${aid}`;
+  const followersKey = (aid) => `bible-followers-${aid}`;
+  const followingKey = (key) => `bible-following-${key}`;
+  const noItems = () => ({ items: [] });
+  const noIds = () => ({ ids: [] });
+
+  /** What others see of a reader: their public name and short bio. */
+  async function savePublicProfile(uid, { name, bio }) {
+    const aid = aidOf(uid);
+    await kv.update(publicProfileKey(aid), () => ({}), (p) => {
+      const next = { ...p, since: p.since ?? now() };
+      if (typeof name === 'string' && !nameProblem(name)) next.name = publicName(name);
+      if (typeof bio === 'string') next.bio = clean(bio, 160);
+      return JSON.stringify(next) === JSON.stringify(p) ? undefined : next;
+    });
+  }
+
+  /** Posts as the feed shows them, with likes, comment counts and whether this reader saved them. */
+  async function showPosts(docs, viewer) {
+    const [saved, follows] = viewer.key
+      ? await Promise.all([kv.get(savedKey(viewer.key), noIds), kv.get(followingKey(viewer.key), noIds)]).then(([s, f]) => [new Set(s.ids), new Set(f.ids)])
+      : [new Set(), new Set()];
+    const liker = viewer.uid ? `u:${viewer.uid}` : viewer.key?.startsWith('r-') ? `r:${viewer.key.slice(2)}` : null;
+    return Promise.all(
+      docs.map(async (d) => {
+        const id = String(d.id ?? d._id);
+        const comments = (await kv.get(commentsKey(id), noItems)).items.length;
+        return publicPost(d, viewer.uid, await likeView(id, liker), { comments, saved: saved.has(id), followed: Boolean(d.uid && follows.has(aidOf(d.uid))) });
+      }),
+    );
+  }
+
+  /** Fetches posts by id, newest first as given, skipping any that were removed. */
+  const postsById = async (ids) => (await Promise.all(ids.map((id) => findPost(id).catch(() => null)))).filter(Boolean);
+
   async function listPosts(req, url) {
     const page = Math.max(1, Math.min(50, Math.floor(Number(url.searchParams.get('page'))) || 1));
-    const viewer = await optionalUser(req);
-    const liker = await likerOf(req);
+    const feed = url.searchParams.get('feed');
+    const viewer = await viewerOf(req);
+    if (feed === 'saved' || feed === 'following') {
+      let ids = [];
+      if (viewer.key && feed === 'saved') ids = (await kv.get(savedKey(viewer.key), noIds)).ids;
+      if (viewer.key && feed === 'following') {
+        const follows = (await kv.get(followingKey(viewer.key), noIds)).ids;
+        const lists = await Promise.all(follows.map(async (aid) => (await kv.get(userPostsKey(aid), noItems)).items));
+        ids = lists.flat().sort((a, b) => b.at - a.at).map((x) => x.id);
+      }
+      const slice = ids.slice((page - 1) * PAGE, page * PAGE);
+      return { posts: await showPosts(await postsById(slice), viewer), more: ids.length > page * PAGE };
+    }
     const { items, pagination } = await master.dataList(POSTS, { sort: '-createdAt', limit: PAGE, page });
-    const uid = viewer ? uidOf(viewer) : null;
-    const posts = await Promise.all(items.map(async (d) => publicPost(d, uid, await likeView(String(d.id ?? d._id), liker))));
-    return { posts, more: pagination ? pagination.page < pagination.pages : items.length === PAGE };
+    return { posts: await showPosts(items, viewer), more: pagination ? pagination.page < pagination.pages : items.length === PAGE };
   }
 
   async function getPost(req, id) {
-    const doc = await master.dataGet(POSTS, id);
+    const doc = await findPost(id);
     if (!doc) throw new HttpError(404, 'post/not-found', 'That post isn’t here any more');
-    const viewer = await optionalUser(req);
-    return { post: publicPost(doc, viewer ? uidOf(viewer) : null, await likeView(id, await likerOf(req))) };
+    const [post] = await showPosts([doc], await viewerOf(req));
+    return { post };
+  }
+
+  async function savePost(req, id, body) {
+    const viewer = await viewerOf(req);
+    if (!viewer.key) throw new HttpError(400, 'save/no-reader', 'Refresh the page and try again');
+    if (!likesPerIp.hit(clientIp(req))) throw new HttpError(429, 'save/too-many', 'Too many taps for now. Try again later');
+    if (!(await findPost(id))) throw new HttpError(404, 'post/not-found', 'That post isn’t here any more');
+    const want = body.saved !== false;
+    await kv.update(savedKey(viewer.key), noIds, (r) => {
+      const has = r.ids.includes(id);
+      if (has === want) return undefined;
+      return { ids: want ? [id, ...r.ids].slice(0, 500) : r.ids.filter((x) => x !== id) };
+    });
+    return { saved: want };
+  }
+
+  const publicComment = (c, viewer, postUid) => ({
+    id: c.id,
+    author: c.aid,
+    name: c.name,
+    text: c.text,
+    createdAt: c.at,
+    mine: Boolean(viewer.aid && c.aid === viewer.aid),
+    canRemove: Boolean(viewer.admin || (viewer.aid && c.aid === viewer.aid) || (viewer.uid && postUid === viewer.uid)),
+  });
+
+  async function listComments(req, id) {
+    const doc = await findPost(id);
+    if (!doc) throw new HttpError(404, 'post/not-found', 'That post isn’t here any more');
+    const viewer = await viewerOf(req);
+    return { comments: (await kv.get(commentsKey(id), noItems)).items.map((c) => publicComment(c, viewer, doc.uid)) };
+  }
+
+  async function addComment(req, id, body) {
+    const user = await requireUser(req);
+    const uid = uidOf(user);
+    const doc = await findPost(id);
+    if (!doc) throw new HttpError(404, 'post/not-found', 'That post isn’t here any more');
+    const text = clean(body.text, 500);
+    if (!text) throw new HttpError(400, 'comment/empty', 'Write a comment first');
+    const name = await sharerName(uid, body.name);
+    await checkWords(text);
+    if (!commentsPerUser.hit(uid)) throw new HttpError(429, 'comment/too-many', 'You’ve commented a lot this hour. Try again a little later');
+    await savePublicProfile(uid, { name: clean(body.name, 60) || undefined });
+    const comment = { id: `c${now().toString(36)}${sha256(`${uid}${Math.random()}`).slice(0, 6)}`, aid: aidOf(uid), name, text, at: now() };
+    const saved = await kv.update(commentsKey(id), noItems, (r) => ({ items: [...r.items, comment].slice(-300) }));
+    return { comment: publicComment(comment, { aid: comment.aid, uid, admin: isAdmin(user) }, doc.uid), count: saved.items.length };
+  }
+
+  async function removeComment(req, id, cid) {
+    const user = await requireUser(req);
+    const viewer = { uid: uidOf(user), aid: aidOf(uidOf(user)), admin: isAdmin(user) };
+    const doc = await findPost(id);
+    if (!doc) throw new HttpError(404, 'post/not-found', 'That post isn’t here any more');
+    const found = (await kv.get(commentsKey(id), noItems)).items.find((c) => c.id === cid);
+    if (!found) throw new HttpError(404, 'comment/not-found', 'That comment is already gone');
+    if (!publicComment(found, viewer, doc.uid).canRemove) throw new HttpError(403, 'comment/not-yours', 'You can only remove your own comments');
+    const saved = await kv.update(commentsKey(id), noItems, (r) => ({ items: r.items.filter((c) => c.id !== cid) }));
+    return { ok: true, count: saved.items.length };
+  }
+
+  async function getProfile(req, aid) {
+    const viewer = await viewerOf(req);
+    const [pub, index, followers, following, plans] = await Promise.all([
+      kv.get(publicProfileKey(aid), () => ({})),
+      kv.get(userPostsKey(aid), noItems),
+      kv.get(followersKey(aid), () => ({ by: [] })),
+      kv.get(followingKey(`u-${aid}`), noIds),
+      kv.get(userPlansKey(aid), noIds),
+    ]);
+    if (!pub.name && !index.items.length) throw new HttpError(404, 'user/not-found', 'We couldn’t find that reader');
+    const docs = await postsById(index.items.slice(0, 60).map((x) => x.id));
+    const planDocs = (await Promise.all(plans.ids.slice(0, 40).map((id) => master.dataGet(PLANS, id).catch(() => null)))).filter(Boolean);
+    const reviews = (await plansIndex()).reviews;
+    return {
+      profile: {
+        id: aid,
+        name: pub.name || docs[0]?.name || 'A reader',
+        bio: pub.bio || '',
+        since: pub.since ?? null,
+        posts: index.items.length,
+        followers: followers.by.length,
+        following: following.ids.length,
+        followed: Boolean(viewer.key && followers.by.includes(viewer.key)),
+        me: viewer.aid === aid,
+      },
+      posts: await showPosts(docs, viewer),
+      plans: planDocs.filter((d) => planStatus(d, reviews) === 'approved' && cleanPlanDays(d.days)).map((d) => planSummary(d, viewer.uid)),
+    };
+  }
+
+  async function follow(req, aid, body) {
+    const viewer = await viewerOf(req);
+    if (!viewer.key) throw new HttpError(400, 'follow/no-reader', 'Refresh the page and try again');
+    if (viewer.aid === aid) throw new HttpError(400, 'follow/self', 'That’s you');
+    if (!likesPerIp.hit(clientIp(req))) throw new HttpError(429, 'follow/too-many', 'Too many taps for now. Try again later');
+    const pub = await kv.get(publicProfileKey(aid), () => ({}));
+    if (!pub.name && !(await kv.get(userPostsKey(aid), noItems)).items.length) throw new HttpError(404, 'user/not-found', 'We couldn’t find that reader');
+    const want = body.follow !== false;
+    await kv.update(followingKey(viewer.key), noIds, (r) => {
+      if (r.ids.includes(aid) === want) return undefined;
+      if (want && r.ids.length >= 500) throw new HttpError(400, 'follow/too-many', 'You follow a lot of readers already');
+      return { ids: want ? [aid, ...r.ids] : r.ids.filter((x) => x !== aid) };
+    });
+    const saved = await kv.update(followersKey(aid), () => ({ by: [] }), (r) => {
+      if (r.by.includes(viewer.key) === want) return undefined;
+      return { by: want ? [...r.by, viewer.key].slice(-50000) : r.by.filter((x) => x !== viewer.key) };
+    });
+    return { followed: want, followers: saved.by.length };
   }
 
   async function likePost(req, id, body) {
     const liker = await likerOf(req);
     if (!liker) throw new HttpError(400, 'like/no-reader', 'Refresh the page and try again');
     if (!likesPerIp.hit(clientIp(req))) throw new HttpError(429, 'like/too-many', 'Too many likes for now. Try again later');
-    if (!(await master.dataGet(POSTS, id))) throw new HttpError(404, 'post/not-found', 'That post isn’t here any more');
+    if (!(await findPost(id))) throw new HttpError(404, 'post/not-found', 'That post isn’t here any more');
     const want = body.liked !== false;
     const run = (likeQueue.get(id) ?? Promise.resolve()).then(async () => {
       const set = await likesOf(id);
@@ -454,33 +667,157 @@ export function createApi({
     return { likes: (await likesOf(id)).size, liked: want };
   }
 
-  async function createPost(req, body) {
-    const user = await requireUser(req);
+  /** Checks what someone is sharing and returns the fields to store. In a community a post may be words alone, with no verse. */
+  async function postFields(user, body, { group } = {}) {
     const uid = uidOf(user);
+    const hasBook = body.book !== undefined && body.book !== null && body.book !== '';
     const book = typeof body.book === 'string' && /^[0-9A-Z]{3}$/.test(body.book) ? body.book : null;
     const chapter = Number.isInteger(body.chapter) && body.chapter >= 1 && body.chapter <= 150 ? body.chapter : null;
     // No verses means a thought about the whole chapter, which then needs the reader's own words.
     const verses = Array.isArray(body.verses) && body.verses.length <= 40 && body.verses.every((v) => Number.isInteger(v) && v >= 1 && v <= 200) ? [...new Set(body.verses)].sort((a, b) => a - b) : null;
     const translation = typeof body.translation === 'string' && /^[A-Za-z0-9]{2,16}$/.test(body.translation) ? body.translation : null;
     const text = verses?.length ? clean(body.text, 2000) : '';
-    const note = clean(body.note, 600);
-    const typedName = clean(body.name, 40);
+    const note = clean(body.note, group ? 2000 : 600);
     const style = VERSE_STYLES.includes(body.style) ? body.style : undefined;
-    if (!book || !chapter || !verses || !translation || !text) throw new HttpError(400, 'post/invalid', 'Choose a verse to share');
-    const name = await sharerName(uid, typedName);
-    if ([text, note, name].some(containsProfanity)) throw new HttpError(400, 'community/vulgarity', 'Please remove vulgar language before sharing');
+    if (group && !hasBook) {
+      if (!note) throw new HttpError(400, 'post/invalid', 'Write something to post');
+    } else {
+      if (!book || !chapter || !verses || !translation || (verses.length && !text)) throw new HttpError(400, 'post/invalid', 'Choose a verse to share');
+      if (!verses.length && !note) throw new HttpError(400, 'post/invalid', 'Write what this chapter meant to you');
+    }
+    const name = await sharerName(uid, body.name);
+    // Only the reader's own words are checked: the Bible text itself is shared as it is.
+    await checkWords(note);
     if (!postsPerUser.hit(uid)) throw new HttpError(429, 'post/too-many', 'You’ve shared a lot this hour. Try again a little later');
-    const fields = { uid, name, book, chapter, verses, translation, text, note, ...(style ? { style } : {}), createdAt: now() };
+    const verse = group && !hasBook ? { verses: [] } : { book, chapter, verses, translation, text };
+    return { uid, name, ...verse, note, ...(style ? { style } : {}), ...(group ? { group } : {}), createdAt: now() };
+  }
+
+  async function createPost(req, body) {
+    const user = await requireUser(req);
+    const uid = uidOf(user);
+    const fields = await postFields(user, body);
     const doc = await master.dataCreate(POSTS, fields);
+    const id = String(doc.id ?? doc._id);
+    await kv.update(userPostsKey(aidOf(uid)), noItems, (r) => ({ items: [{ id, at: fields.createdAt }, ...r.items].slice(0, 500) }));
+    await savePublicProfile(uid, { name: clean(body.name, 60) || ((await master.kvGet(profileKey(uid))) ?? {}).name });
     return { post: publicPost({ ...fields, ...doc }, uid) };
+  }
+
+  // Communities: anyone signed in can start one, like a small church or study group, and its members post inside it.
+  // Members are kept per community (bible-group-members-<id>) by reader key, like follows; posting needs an account.
+  const GROUPS_INDEX = 'bible-groups-index';
+  const groupMembersKey = (id) => `bible-group-members-${id}`;
+  const groupPostsKey = (id) => `bible-group-posts-${id}`;
+  const myGroupsKey = (key) => `bible-my-groups-${key}`;
+  const groupsPerUser = createLimiter(3, 24 * 60 * MINUTE, now);
+
+  async function groupSummary(d, viewer) {
+    const id = String(d.id ?? d._id);
+    const [members, posts] = await Promise.all([kv.get(groupMembersKey(id), () => ({ by: [] })), kv.get(groupPostsKey(id), noItems)]);
+    return {
+      id,
+      title: d.title,
+      description: d.description || '',
+      style: VERSE_STYLES.includes(d.style) ? d.style : 'sand',
+      owner: d.uid ? aidOf(d.uid) : '',
+      ownerName: d.ownerName || 'A reader',
+      members: members.by.length,
+      posts: posts.items.length,
+      joined: Boolean(viewer.key && members.by.includes(viewer.key)),
+      mine: Boolean(viewer.uid && d.uid === viewer.uid),
+      createdAt: d.createdAt,
+    };
+  }
+
+  async function listGroups(req, url) {
+    const viewer = await viewerOf(req);
+    const page = Math.max(1, Math.min(50, Math.floor(Number(url.searchParams.get('page'))) || 1));
+    const ids = url.searchParams.get('mine') ? (viewer.key ? (await kv.get(myGroupsKey(viewer.key), noIds)).ids : []) : (await kv.get(GROUPS_INDEX, noItems)).items.map((x) => x.id);
+    const slice = ids.slice((page - 1) * PAGE, page * PAGE);
+    const docs = (await Promise.all(slice.map((id) => master.dataGet(GROUPS, id).catch(() => null)))).filter(Boolean);
+    return { groups: await Promise.all(docs.map((d) => groupSummary(d, viewer))), more: ids.length > page * PAGE };
+  }
+
+  async function getGroup(req, id, url) {
+    const doc = await master.dataGet(GROUPS, id);
+    if (!doc) throw new HttpError(404, 'group/not-found', 'That community isn’t here any more');
+    const viewer = await viewerOf(req);
+    const page = Math.max(1, Math.min(50, Math.floor(Number(url.searchParams.get('page'))) || 1));
+    const index = (await kv.get(groupPostsKey(id), noItems)).items;
+    const docs = await postsById(index.slice((page - 1) * PAGE, page * PAGE).map((x) => x.id));
+    const group = await groupSummary(doc, viewer);
+    const posts = (await showPosts(docs, viewer)).map((p) => ({ ...p, canRemove: p.mine || group.mine || viewer.admin }));
+    return { group, posts, more: index.length > page * PAGE };
+  }
+
+  async function setMember(key, id, want) {
+    await kv.update(myGroupsKey(key), noIds, (r) => (r.ids.includes(id) === want ? undefined : { ids: want ? [id, ...r.ids].slice(0, 200) : r.ids.filter((x) => x !== id) }));
+    return kv.update(groupMembersKey(id), () => ({ by: [] }), (r) => (r.by.includes(key) === want ? undefined : { by: want ? [...r.by, key].slice(-50000) : r.by.filter((x) => x !== key) }));
+  }
+
+  async function createGroup(req, body) {
+    const user = await requireUser(req);
+    const uid = uidOf(user);
+    const title = clean(body.title, 60);
+    const description = clean(body.description, 400);
+    if (title.length < 3) throw new HttpError(400, 'group/invalid', 'Give your community a name');
+    const ownerName = await sharerName(uid, body.name);
+    await checkWords(title, description);
+    if (!groupsPerUser.hit(uid) && !isAdmin(user)) throw new HttpError(429, 'group/too-many', 'You’ve started a few communities today. Try again tomorrow');
+    const style = VERSE_STYLES.includes(body.style) ? body.style : 'sand';
+    const fields = { uid, ownerName, title, description, style, createdAt: now() };
+    const doc = await master.dataCreate(GROUPS, fields);
+    const id = String(doc.id ?? doc._id);
+    await kv.update(GROUPS_INDEX, noItems, (r) => ({ items: [{ id, at: fields.createdAt }, ...r.items].slice(0, 5000) }));
+    await setMember(`u-${aidOf(uid)}`, id, true);
+    await savePublicProfile(uid, { name: clean(body.name, 60) || undefined });
+    return { group: await groupSummary({ ...fields, ...doc }, { uid, key: `u-${aidOf(uid)}` }) };
+  }
+
+  async function joinGroup(req, id, body) {
+    const viewer = await viewerOf(req);
+    if (!viewer.key) throw new HttpError(400, 'group/no-reader', 'Refresh the page and try again');
+    if (!(await master.dataGet(GROUPS, id))) throw new HttpError(404, 'group/not-found', 'That community isn’t here any more');
+    if (!likesPerIp.hit(clientIp(req))) throw new HttpError(429, 'group/too-many', 'Too many taps for now. Try again later');
+    const want = body.join !== false;
+    const saved = await setMember(viewer.key, id, want);
+    return { joined: want, members: saved.by.length };
+  }
+
+  async function postInGroup(req, id, body) {
+    const user = await requireUser(req);
+    const uid = uidOf(user);
+    const group = await master.dataGet(GROUPS, id);
+    if (!group) throw new HttpError(404, 'group/not-found', 'That community isn’t here any more');
+    const fields = await postFields(user, body, { group: id });
+    const doc = await master.dataCreate(GROUP_POSTS, fields);
+    const pid = String(doc.id ?? doc._id);
+    await kv.update(groupPostsKey(id), noItems, (r) => ({ items: [{ id: pid, at: fields.createdAt }, ...r.items].slice(0, 5000) }));
+    await setMember(`u-${aidOf(uid)}`, id, true); // posting makes you a member
+    await savePublicProfile(uid, { name: clean(body.name, 60) || undefined });
+    return { post: { ...publicPost({ ...fields, ...doc }, uid), canRemove: true } };
+  }
+
+  async function deleteGroup(req, id) {
+    const user = await requireUser(req);
+    const doc = await master.dataGet(GROUPS, id);
+    if (!doc) throw new HttpError(404, 'group/not-found', 'That community is already gone');
+    if (doc.uid !== uidOf(user) && !isAdmin(user)) throw new HttpError(403, 'group/not-yours', 'Only the person who started it can close it');
+    await master.dataRemove(GROUPS, id);
+    await kv.update(GROUPS_INDEX, noItems, (r) => ({ items: r.items.filter((x) => x.id !== id) }));
+    return { ok: true };
   }
 
   async function deletePost(req, id) {
     const user = await requireUser(req);
-    const doc = await master.dataGet(POSTS, id);
+    const doc = await findPost(id);
     if (!doc) throw new HttpError(404, 'post/not-found', 'That post is already gone');
-    if (doc.uid !== uidOf(user)) throw new HttpError(403, 'post/not-yours', 'You can only remove your own posts');
-    await master.dataRemove(POSTS, id);
+    const groupOwner = doc.group ? (await master.dataGet(GROUPS, doc.group).catch(() => null))?.uid === uidOf(user) : false;
+    if (doc.uid !== uidOf(user) && !isAdmin(user) && !groupOwner) throw new HttpError(403, 'post/not-yours', 'You can only remove your own posts');
+    await master.dataRemove(doc._collection ?? POSTS, id);
+    if (doc.group) await kv.update(groupPostsKey(doc.group), noItems, (r) => ({ items: r.items.filter((x) => x.id !== id) }));
+    if (doc.uid) await kv.update(userPostsKey(aidOf(doc.uid)), noItems, (r) => ({ items: r.items.filter((x) => x.id !== id) }));
     return { ok: true };
   }
 
@@ -520,27 +857,72 @@ export function createApi({
     return flight;
   }
 
+  // Plans readers share wait for an admin to approve them before anyone else sees them. Who approved what is kept in one
+  // record (bible-plans-index), newest first, because MasterAPI documents can't be changed once written.
   const PLANS = 'bible_plans';
   const PLAN_PAGE = 20;
-  const planSummary = (d, viewerUid) => ({
+  const PLANS_INDEX = 'bible-plans-index';
+  let indexReady = null;
+  /** The plans index. The first time, plans shared before reviews existed are added as approved. */
+  function plansIndex() {
+    indexReady ??= (async () => {
+      const saved = await master.kvGet(PLANS_INDEX).catch(() => null);
+      if (saved?.v === 1) return;
+      const approved = [];
+      for (let page = 1; page <= 20; page++) {
+        const { items, pagination } = await master.dataList(PLANS, { sort: '-createdAt', limit: 100, page });
+        for (const d of items) if (!d.status && cleanPlanDays(d.days)) approved.push({ id: String(d.id ?? d._id), at: d.createdAt ?? 0 });
+        if (pagination ? pagination.page >= pagination.pages : items.length < 100) break;
+      }
+      await kv.update(PLANS_INDEX, () => ({}), (r) => (r.v === 1 ? undefined : { v: 1, approved, pending: [], reviews: {} }));
+    })().catch((e) => {
+      indexReady = null;
+      throw e;
+    });
+    return indexReady.then(() => kv.get(PLANS_INDEX, () => ({ v: 1, approved: [], pending: [], reviews: {} })));
+  }
+  const changeIndex = async (change) => (await plansIndex(), kv.update(PLANS_INDEX, () => ({ v: 1, approved: [], pending: [], reviews: {} }), change));
+  /** 'approved', 'pending' or 'rejected'. Plans from before reviews existed count as approved. */
+  const planStatus = (d, reviews) => reviews[String(d.id ?? d._id)]?.status ?? (d.status === 'pending' ? 'pending' : 'approved');
+
+  const planSummary = (d, viewerUid, review) => ({
     id: String(d.id ?? d._id),
     title: d.title,
     description: d.description || '',
     dayCount: Array.isArray(d.days) ? d.days.length : 0,
+    ...(PLAN_PICTURES.includes(d.illustration) ? { illustration: d.illustration } : {}),
     name: d.name || 'A reader',
+    ...(d.uid ? { author: aidOf(d.uid) } : {}),
     createdAt: d.createdAt,
     mine: Boolean(viewerUid && d.uid === viewerUid),
+    ...(review ? { status: review.status, ...(review.reason ? { reason: review.reason } : {}) } : {}),
   });
+  const planWithDays = (d, viewerUid, review) => ({
+    ...planSummary(d, viewerUid, review),
+    days: cleanPlanDays(d.days),
+    ...(Array.isArray(d.dayTitles) && d.dayTitles.length ? { dayTitles: cleanDayTitles(d.dayTitles, d.days.length) ?? [] } : {}),
+  });
+  const reviewOf = (d, reviews) => ({ status: planStatus(d, reviews), reason: reviews[String(d.id ?? d._id)]?.reason || '' });
 
   async function listPlans(req, url) {
     const page = Math.max(1, Math.min(50, Math.floor(Number(url.searchParams.get('page'))) || 1));
     const viewer = await optionalUser(req);
-    const { items, pagination } = await master.dataList(PLANS, { sort: '-createdAt', limit: PLAN_PAGE, page });
+    const index = await plansIndex();
+    const slice = index.approved.slice((page - 1) * PLAN_PAGE, page * PLAN_PAGE);
+    const docs = await Promise.all(slice.map((x) => master.dataGet(PLANS, x.id).catch(() => null)));
     const uid = viewer ? uidOf(viewer) : null;
     return {
-      plans: items.filter((d) => cleanPlanDays(d.days)).map((d) => planSummary(d, uid)),
-      more: pagination ? pagination.page < pagination.pages : items.length === PLAN_PAGE,
+      plans: docs.filter((d) => d && cleanPlanDays(d.days)).map((d) => planSummary(d, uid)),
+      more: index.approved.length > page * PLAN_PAGE,
     };
+  }
+
+  async function myPlans(req) {
+    const user = await requireUser(req);
+    const uid = uidOf(user);
+    const [mine, index] = await Promise.all([kv.get(userPlansKey(aidOf(uid)), noIds), plansIndex()]);
+    const docs = (await Promise.all(mine.ids.map((id) => master.dataGet(PLANS, id).catch(() => null)))).filter((d) => d && cleanPlanDays(d.days));
+    return { plans: docs.map((d) => planSummary(d, uid, reviewOf(d, index.reviews))) };
   }
 
   async function getPlan(req, id) {
@@ -548,7 +930,12 @@ export function createApi({
     const days = doc && cleanPlanDays(doc.days);
     if (!days) throw new HttpError(404, 'plan/not-found', 'That plan isn’t available any more');
     const viewer = await optionalUser(req);
-    return { plan: { ...planSummary(doc, viewer ? uidOf(viewer) : null), days } };
+    const uid = viewer ? uidOf(viewer) : null;
+    const review = reviewOf(doc, (await plansIndex()).reviews);
+    // Until it's approved, only its author and the admins can open it.
+    const insider = (uid && doc.uid === uid) || isAdmin(viewer);
+    if (review.status !== 'approved' && !insider) throw new HttpError(404, 'plan/not-found', 'That plan isn’t available any more');
+    return { plan: planWithDays(doc, uid, insider ? review : undefined) };
   }
 
   async function createPlan(req, body) {
@@ -559,21 +946,66 @@ export function createApi({
     const days = cleanPlanDays(body.days);
     if (!title) throw new HttpError(400, 'plan/invalid', 'Give your plan a name');
     if (!days) throw new HttpError(400, 'plan/invalid', 'Choose what to read each day');
+    const dayTitles = cleanDayTitles(body.dayTitles, days.length);
+    if (!dayTitles) throw new HttpError(400, 'plan/invalid', 'Each day can have one short title');
+    const illustration = PLAN_PICTURES.includes(body.illustration) ? body.illustration : undefined;
     const name = await sharerName(uid, body.name);
-    await checkWords(title, description);
+    await checkWords(title, description, ...dayTitles);
     if (!plansPerUser.hit(uid)) throw new HttpError(429, 'plan/too-many', 'You’ve shared a lot this hour. Try again a little later');
-    const fields = { uid, name, title, description, days, createdAt: now() };
+    // An admin's own plans go straight up; everyone else's wait for review.
+    const status = isAdmin(user) ? 'approved' : 'pending';
+    const fields = { uid, name, title, description, days, ...(dayTitles.length ? { dayTitles } : {}), ...(illustration ? { illustration } : {}), status: 'pending', createdAt: now() };
     const doc = await master.dataCreate(PLANS, fields);
-    return { plan: { ...planSummary({ ...fields, ...doc }, uid), days } };
+    const id = String(doc.id ?? doc._id);
+    await kv.update(userPlansKey(aidOf(uid)), noIds, (r) => ({ ids: [id, ...r.ids].slice(0, 200) }));
+    await changeIndex((r) =>
+      status === 'approved'
+        ? { ...r, approved: [{ id, at: fields.createdAt }, ...r.approved], reviews: { ...r.reviews, [id]: { status, at: now() } } }
+        : { ...r, pending: [...r.pending, { id, at: fields.createdAt }] },
+    );
+    await savePublicProfile(uid, { name: clean(body.name, 60) || undefined });
+    return { plan: planWithDays({ ...fields, ...doc }, uid, { status }) };
   }
 
   async function deletePlan(req, id) {
     const user = await requireUser(req);
     const doc = await master.dataGet(PLANS, id);
     if (!doc) throw new HttpError(404, 'plan/not-found', 'That plan is already gone');
-    if (doc.uid !== uidOf(user)) throw new HttpError(403, 'plan/not-yours', 'You can only remove your own plans');
+    if (doc.uid !== uidOf(user) && !isAdmin(user)) throw new HttpError(403, 'plan/not-yours', 'You can only remove your own plans');
     await master.dataRemove(PLANS, id);
+    await changeIndex((r) => ({ ...r, approved: r.approved.filter((x) => x.id !== id), pending: r.pending.filter((x) => x.id !== id) }));
+    if (doc.uid) await kv.update(userPlansKey(aidOf(doc.uid)), noIds, (r) => ({ ids: r.ids.filter((x) => x !== id) }));
     return { ok: true };
+  }
+
+  async function requireAdmin(req) {
+    const user = await requireUser(req);
+    if (!isAdmin(user)) throw new HttpError(403, 'admin/only', 'Only the site’s admins can do that');
+    return user;
+  }
+
+  async function pendingPlans(req) {
+    const user = await requireAdmin(req);
+    const index = await plansIndex();
+    const docs = await Promise.all(index.pending.map((x) => master.dataGet(PLANS, x.id).catch(() => null)));
+    return { plans: docs.filter((d) => d && cleanPlanDays(d.days)).map((d) => planWithDays(d, uidOf(user), { status: 'pending' })) };
+  }
+
+  async function reviewPlan(req, id, body) {
+    const user = await requireAdmin(req);
+    const decision = body.decision === 'approve' ? 'approved' : body.decision === 'reject' ? 'rejected' : null;
+    if (!decision) throw new HttpError(400, 'review/invalid', 'Choose approve or reject');
+    const reason = clean(body.reason, 300);
+    const doc = await master.dataGet(PLANS, id);
+    if (!doc || !cleanPlanDays(doc.days)) throw new HttpError(404, 'plan/not-found', 'That plan isn’t available any more');
+    const at = now();
+    await changeIndex((r) => ({
+      ...r,
+      pending: r.pending.filter((x) => x.id !== id),
+      approved: decision === 'approved' ? [{ id, at }, ...r.approved.filter((x) => x.id !== id)] : r.approved.filter((x) => x.id !== id),
+      reviews: { ...r.reviews, [id]: { status: decision, at, ...(reason ? { reason } : {}) } },
+    }));
+    return { plan: planWithDays(doc, uidOf(user), { status: decision, reason }) };
   }
 
   /** Explain a passage with the AI (OpenRouter or Gemini when a key is set, else MasterAPI's AI). Streams the answer as server-sent events: {delta}, then {done} (or {error}). */
@@ -650,6 +1082,38 @@ export function createApi({
       if (postId && req.method === 'GET') return send(res, 200, await getPost(req, postId[1]), cors), true;
       const likeId = /^\/api\/posts\/([A-Za-z0-9_-]{1,64})\/like$/.exec(url.pathname);
       if (likeId && req.method === 'POST') return send(res, 200, await likePost(req, likeId[1], await readBody(req)), cors), true;
+      const saveId = /^\/api\/posts\/([A-Za-z0-9_-]{1,64})\/save$/.exec(url.pathname);
+      if (saveId && req.method === 'POST') return send(res, 200, await savePost(req, saveId[1], await readBody(req)), cors), true;
+      const commentsOf = /^\/api\/posts\/([A-Za-z0-9_-]{1,64})\/comments(?:\/([A-Za-z0-9_-]{1,40}))?$/.exec(url.pathname);
+      if (commentsOf && !commentsOf[2] && req.method === 'GET') return send(res, 200, await listComments(req, commentsOf[1]), cors), true;
+      if (commentsOf && !commentsOf[2] && req.method === 'POST') return send(res, 200, await addComment(req, commentsOf[1], await readBody(req)), cors), true;
+      if (commentsOf && commentsOf[2] && req.method === 'DELETE') return send(res, 200, await removeComment(req, commentsOf[1], commentsOf[2]), cors), true;
+      if (url.pathname === '/api/groups') {
+        if (req.method === 'GET') return send(res, 200, await listGroups(req, url), cors), true;
+        if (req.method === 'POST') return send(res, 200, await createGroup(req, await readBody(req)), cors), true;
+      }
+      const groupId = /^\/api\/groups\/([A-Za-z0-9_-]{1,64})(\/join|\/posts)?$/.exec(url.pathname);
+      if (groupId) {
+        const [, gid, sub] = groupId;
+        if (!sub && req.method === 'GET') return send(res, 200, await getGroup(req, gid, url), cors), true;
+        if (!sub && req.method === 'DELETE') return send(res, 200, await deleteGroup(req, gid), cors), true;
+        if (sub === '/join' && req.method === 'POST') return send(res, 200, await joinGroup(req, gid, await readBody(req)), cors), true;
+        if (sub === '/posts' && req.method === 'POST') return send(res, 200, await postInGroup(req, gid, await readBody(req)), cors), true;
+      }
+      const userId = /^\/api\/users\/([^/]+)(\/follow)?$/.exec(url.pathname);
+      if (userId) {
+        if (!AID_RE.test(userId[1])) throw new HttpError(404, 'user/not-found', 'We couldn’t find that reader');
+        if (!userId[2] && req.method === 'GET') return send(res, 200, await getProfile(req, userId[1]), cors), true;
+        if (userId[2] && req.method === 'POST') return send(res, 200, await follow(req, userId[1], await readBody(req)), cors), true;
+      }
+      if (url.pathname === '/api/me' && req.method === 'GET') {
+        const user = await requireUser(req);
+        return send(res, 200, { author: aidOf(uidOf(user)), admin: isAdmin(user), pending: isAdmin(user) ? (await plansIndex()).pending.length : 0 }, cors), true;
+      }
+      if (url.pathname === '/api/admin/plans' && req.method === 'GET') return send(res, 200, await pendingPlans(req), cors), true;
+      const reviewId = /^\/api\/admin\/plans\/([A-Za-z0-9_-]{1,64})$/.exec(url.pathname);
+      if (reviewId && req.method === 'POST') return send(res, 200, await reviewPlan(req, reviewId[1], await readBody(req)), cors), true;
+      if (url.pathname === '/api/plans/mine' && req.method === 'GET') return send(res, 200, await myPlans(req), cors), true;
       if (url.pathname === '/api/guide' && req.method === 'GET') {
         const q = url.searchParams;
         const int = (k) => (q.has(k) ? Math.floor(Number(q.get(k))) || 0 : undefined);

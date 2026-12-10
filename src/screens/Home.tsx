@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, CalendarCheck, Settings as Gear, Share2, Users } from 'lucide-react';
+import { ArrowRight, BookOpen, Compass, Settings as Gear, Share2, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { BookGrid } from '../components/BookGrid.tsx';
 import { CommunityFeed } from '../components/Community.tsx';
@@ -112,7 +112,7 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
             {(
               [
                 ['read', link('/'), 'Read', BookOpen],
-                ['plans', link('/plans'), 'Plans', CalendarCheck],
+                ['plans', link('/explore'), 'Explore', Compass],
                 ['community', link('/community'), 'Community', Users],
               ] as const
             ).map(([id, href, label, Icon]) => (

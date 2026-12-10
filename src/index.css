@@ -189,7 +189,16 @@ body {
   40% { transform: scale(1.25); }
 }
 .like-pop { animation: like-pop 0.3s ease-out; }
+@keyframes heart-burst {
+  0% { transform: scale(0.3); opacity: 0; }
+  15% { transform: scale(1.15); opacity: 0.95; }
+  30% { transform: scale(1); opacity: 0.95; }
+  80% { transform: scale(1); opacity: 0.9; }
+  100% { transform: scale(0.8); opacity: 0; }
+}
+.heart-burst { animation: heart-burst 0.9s ease-out forwards; }
 .fade-in { animation: fade-in 0.35s ease-out; }
 @media (prefers-reduced-motion: reduce) {
   .sheet-panel, .sheet-scrim, .like-pop, .fade-in { animation: none; }
+  .heart-burst { display: none; }
 }
