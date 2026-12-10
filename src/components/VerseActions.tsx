@@ -1,5 +1,6 @@
 import { BookOpenCheck, Check, Copy, Languages, SendHorizontal, Share2, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { BOOK_BY_CODE } from '../data/books.ts';
 import { LANGUAGES, TRANSLATION_BY_ID } from '../data/translations.ts';
 import { explain, type ExplainKind } from '../lib/ai.ts';
 import { plainText } from '../lib/richText.ts';
@@ -123,7 +124,7 @@ export function VerseActions({ book, chapter, verses, reference, text, context, 
           onPosted={onDone}
         />
       )}
-      {explaining && <ExplainSheet reference={reference} text={text} context={context} translation={translation} onClose={() => setExplaining(false)} />}
+      {explaining && <ExplainSheet reference={reference} book={book} chapter={chapter} text={text} context={context} translation={translation} onClose={() => setExplaining(false)} />}
       {translate && <ExplainSheet reference={reference} text={text} translation={translation} initialKind="translate" onClose={() => setTranslate(false)} />}
     </>
   );
@@ -133,14 +134,28 @@ const KINDS: { id: Exclude<ExplainKind, 'question'>; label: string }[] = [
   { id: 'meaning', label: 'Meaning' },
   { id: 'context', label: 'Context' },
   { id: 'apply', label: 'Live it' },
+  { id: 'words', label: 'Key words' },
   { id: 'translate', label: 'Translate' },
 ];
 
-/** Questions offered once an answer is in, so going deeper is one tap. */
-const FOLLOW_UPS = ['Why does this matter?', 'What does this show about God?', 'How does this point to Jesus?', 'What did it mean to the first readers?'];
+/** What each tab asks, so a follow-up question can say what the reader read before. */
+const KIND_QUESTION: Partial<Record<ExplainKind, string>> = {
+  meaning: 'What does this mean?',
+  context: 'What is the background here?',
+  apply: 'How can I live this out?',
+  words: 'Which words matter most in the original language?',
+};
+
+/** Questions offered once an answer is in, so going deeper is one tap. They differ a little between the testaments. */
+const FOLLOW_UPS: Record<'OT' | 'NT', string[]> = {
+  OT: ['Why does this matter?', 'How does this point to Jesus?', 'What does this show about God?', 'What did it mean to Israel then?', 'Where else does the Bible pick this up?'],
+  NT: ['Why does this matter?', 'What does this show about God?', 'What did it mean to the first readers?', 'Where does this echo the Old Testament?', 'What would change if I took this seriously?'],
+};
 
 export function ExplainSheet({
   reference,
+  book,
+  chapter,
   text,
   context,
   translation,
@@ -148,6 +163,9 @@ export function ExplainSheet({
   onClose,
 }: {
   reference: string;
+  /** Book code and chapter, so answers can use the chapter's overview. */
+  book?: string;
+  chapter?: number;
   text: string;
   context?: string;
   translation: string;
@@ -168,6 +186,9 @@ export function ExplainSheet({
   const [copied, setCopied] = useState(false);
   const cache = useRef(new Map<string, string>());
   const top = useRef<HTMLDivElement>(null);
+  // The last answer the reader saw, and what it answered, so a follow-up question builds on it.
+  const last = useRef<{ question: string; answer: string } | null>(null);
+  const testament = book && BOOK_BY_CODE[book]?.testament === 'OT' ? 'OT' : 'NT';
 
   useEffect(() => {
     const key = `${kind}|${asked}|${targetLanguage}`;
@@ -176,6 +197,7 @@ export function ExplainSheet({
     if (hit) {
       setAnswer(hit);
       setState('done');
+      if (kind !== 'translate') last.current = { question: kind === 'question' ? asked : KIND_QUESTION[kind] ?? '', answer: hit };
       return;
     }
     const ctrl = new AbortController();
@@ -188,11 +210,14 @@ export function ExplainSheet({
       text,
       ...(context ? { context } : {}),
       translation: t?.name ?? translation,
+      ...(book && chapter ? { book, chapter } : {}),
       ...(kind === 'question' ? { question: asked } : {}),
+      ...(kind === 'question' && last.current && last.current.question !== asked ? { previous: last.current } : {}),
       ...(kind === 'translate' ? { targetLanguage } : {}),
     }, setAnswer, ctrl.signal).then(
       (full) => {
         cache.current.set(key, full);
+        if (kind !== 'translate') last.current = { question: kind === 'question' ? asked : KIND_QUESTION[kind] ?? '', answer: full };
         setState('done');
       },
       (e: Error) => {
@@ -340,7 +365,7 @@ export function ExplainSheet({
             <div className="mt-5">
               <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted">Go deeper</p>
               <div className="flex flex-wrap gap-2">
-                {FOLLOW_UPS.filter((q) => q !== asked)
+                {FOLLOW_UPS[testament].filter((q) => q !== asked)
                   .slice(0, 3)
                   .map((q) => (
                     <button key={q} onClick={() => askQuestion(q)} className="rounded-2xl border border-line px-3.5 py-2 text-left text-sm transition-colors hover:bg-card">

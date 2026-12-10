@@ -13,7 +13,7 @@ import { loadBook, loadChapterCounts, type BookText } from '../lib/bible.ts';
 import { useAiAvailable } from '../lib/ai.ts';
 import { hasStarted, isBot, markStarted, setChapterIntro, useChapterIntro } from '../lib/chapterIntro.ts';
 import { useCommunityAvailable } from '../lib/community.ts';
-import { useGuide, useGuidesAvailable, type GuideState } from '../lib/guide.ts';
+import { readingMinutes, useGuide, useGuidesAvailable, type GuideState } from '../lib/guide.ts';
 import { refOf, useHighlights } from '../lib/highlights.ts';
 import { setPlace } from '../lib/place.ts';
 import { useReadersNow } from '../lib/presence.ts';
@@ -291,6 +291,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
             guide={guide}
             readers={readers}
             verseText={(v) => verses[v - 1] || undefined}
+            minutes={readingMinutes(verses)}
             onStart={start}
             onTurnOff={() => (setChapterIntro(false), start())}
           />
@@ -361,6 +362,8 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
       {explainChapter && verses && (
         <ExplainSheet
           reference={`${refName(book)} ${chapter}`}
+          book={book}
+          chapter={chapter}
           text={chapterText}
           translation={translation.id}
           onClose={() => setExplainChapter(false)}
@@ -387,7 +390,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
   );
 }
 
-/** The short overview before a chapter: what is happening, the key verses and what they say together. */
+/** The overview before a chapter: what is happening, the setting, how it unfolds, who is in it, key verses and the big idea. */
 function ChapterIntro({
   book,
   chapter,
@@ -396,10 +399,12 @@ function ChapterIntro({
   verseText,
   onStart,
   onTurnOff,
+  minutes,
 }: {
   book: string;
   chapter: number;
   guide: GuideState;
+  minutes?: number;
   readers: number | null;
   verseText: (v: number) => string | undefined;
   onStart: () => void;
@@ -413,11 +418,11 @@ function ChapterIntro({
       <ReadersNow count={readers} book={book} className="mt-3 justify-center" />
       <div className="mt-6 rounded-[28px] bg-card p-5 sm:p-7">
         {guide.guide ? (
-          <GuideBody guide={guide.guide} verseText={verseText} verseHref={(v) => link(readPath(book, chapter, v))} />
+          <GuideBody guide={guide.guide} verseText={verseText} verseHref={(v) => link(readPath(book, chapter, v))} minutes={minutes} onOpenVerse={() => markStarted({ book, chapter })} />
         ) : guide.error ? (
           <p className="text-subtle">The overview isn’t available right now. You can start reading straight away.</p>
         ) : (
-          <GuideLoading>Preparing a short overview of {name}…</GuideLoading>
+          <GuideLoading>Preparing an overview of {name}…</GuideLoading>
         )}
       </div>
       <div className="sticky bottom-0 z-10 -mx-6 mt-4 bg-gradient-to-t from-page from-60% to-transparent px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-6">

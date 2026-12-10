@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { serverInfo } from '../cloud/api.ts';
 import { API_URL } from '../config.ts';
 
-export type ExplainKind = 'meaning' | 'context' | 'apply' | 'question' | 'translate';
+export type ExplainKind = 'meaning' | 'context' | 'apply' | 'words' | 'question' | 'translate';
 
 export interface ExplainRequest {
   kind: ExplainKind;
@@ -15,6 +15,11 @@ export interface ExplainRequest {
   translation: string;
   question?: string;
   targetLanguage?: string;
+  /** Book code and chapter, so the server can use the chapter's overview to ground the answer. */
+  book?: string;
+  chapter?: number;
+  /** The answer the reader just read, when they follow up with a question, so the AI builds on it. */
+  previous?: { question: string; answer: string };
 }
 
 /** True once we know the server can explain passages. */

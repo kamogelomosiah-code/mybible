@@ -6,7 +6,7 @@ import { APP_NAME } from '../config.ts';
 import { TRANSLATION_BY_ID } from '../data/translations.ts';
 import { loadBook, type BookText } from '../lib/bible.ts';
 import { markStarted } from '../lib/chapterIntro.ts';
-import { useGuide, useGuidesAvailable } from '../lib/guide.ts';
+import { readingMinutes, useGuide, useGuidesAvailable } from '../lib/guide.ts';
 import { dayLabel, readingLabel, type Reading } from '../lib/plan.ts';
 import { usePlan } from '../lib/planApi.ts';
 import { setDayDone, usePlans } from '../lib/planProgress.ts';
@@ -44,11 +44,17 @@ function ReadingGuide({ reading, showTitle, guides, onRead }: { reading: Reading
       {guides !== false && (
         <div className="mb-4 rounded-[28px] bg-card p-5 sm:p-7">
           {guide.guide ? (
-            <GuideBody guide={guide.guide} verseText={(v) => verses?.[v - 1] || undefined} verseHref={(v) => link(readPath(reading.book, reading.chapter, v))} />
+            <GuideBody
+              guide={guide.guide}
+              verseText={(v) => verses?.[v - 1] || undefined}
+              verseHref={(v) => link(readPath(reading.book, reading.chapter, v))}
+              minutes={verses ? readingMinutes(verses.slice((reading.from ?? 1) - 1, reading.to ?? verses.length)) : undefined}
+              onOpenVerse={() => markStarted({ book: reading.book, chapter: reading.chapter })}
+            />
           ) : guide.error ? (
             <p className="text-subtle">The guide isn’t available right now. You can still read the passage.</p>
           ) : (
-            <GuideLoading>Preparing a short guide to {label}…</GuideLoading>
+            <GuideLoading>Preparing a guide to {label}…</GuideLoading>
           )}
         </div>
       )}
