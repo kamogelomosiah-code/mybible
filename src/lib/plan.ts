@@ -23,6 +23,8 @@ export interface Plan {
   illustration?: string;
   /** Which shelf a starter plan sits on. */
   topic?: PlanTopic;
+  /** How a creative plan reads Scripture: "Word journey", "Promise and fulfilment"… */
+  format?: string;
   /** Who made it (community plans), and their public profile id. */
   name?: string;
   author?: string;
@@ -33,9 +35,10 @@ export interface Plan {
   reason?: string;
 }
 
-export type PlanTopic = 'story' | 'life' | 'book' | 'big';
+export type PlanTopic = 'creative' | 'story' | 'life' | 'book' | 'big';
 export type PlanStatus = 'pending' | 'approved' | 'rejected';
 export const PLAN_TOPICS: { id: PlanTopic; label: string }[] = [
+  { id: 'creative', label: 'New ways to read' },
   { id: 'story', label: 'Stories' },
   { id: 'life', label: 'For everyday life' },
   { id: 'book', label: 'Whole books' },
@@ -50,6 +53,7 @@ export interface PlanSummary {
   dayCount: number;
   illustration?: string;
   topic?: PlanTopic;
+  format?: string;
   name?: string;
   author?: string;
   mine?: boolean;
@@ -65,6 +69,7 @@ export const summarize = (p: Plan): PlanSummary => ({
   dayCount: p.days.length,
   illustration: p.illustration,
   topic: p.topic,
+  format: p.format,
   name: p.name,
   mine: p.mine,
   createdAt: p.createdAt,

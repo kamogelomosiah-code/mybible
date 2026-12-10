@@ -81,7 +81,7 @@ export function AdminScreen() {
     <div className="min-h-dvh pb-16">
       <TopBar
         left={
-          <IconLink href={link('/plans')} label="Plans">
+          <IconLink href={link('/explore')} label="Explore">
             <ArrowLeft size={22} />
           </IconLink>
         }

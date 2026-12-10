@@ -6,6 +6,8 @@ import { applySeo } from './lib/seo.ts';
 import { TRANSLATION_BY_ID } from './data/translations.ts';
 import { useRoute } from './lib/router.ts';
 import { AdminScreen } from './screens/AdminScreen.tsx';
+import { ArticleScreen } from './screens/ArticleScreen.tsx';
+import { GroupScreen, GroupsScreen, NewGroupScreen } from './screens/Groups.tsx';
 import { Auth } from './screens/Auth.tsx';
 import { ProfileScreen } from './screens/ProfileScreen.tsx';
 import { ForgotPin } from './screens/ForgotPin.tsx';
@@ -52,6 +54,10 @@ export default function App() {
       case 'planDay':
       case 'post':
       case 'profile':
+      case 'article':
+      case 'groups':
+      case 'newGroup':
+      case 'group':
         break; // these screens set their own title once their content is loaded
       case 'admin':
         applySeo({ title: `Review plans – ${APP_NAME}`, path: 'admin/', noindex: true });
@@ -62,9 +68,9 @@ export default function App() {
       case 'home':
         if (route.tab === 'plans')
           applySeo({
-            title: `Bible reading plans – ${APP_NAME}`,
+            title: `Explore: reading plans and short reads – ${APP_NAME}`,
             description: 'Free Bible reading plans: a Gospel in three weeks, Psalms for hard days, the New Testament in 90 days, the whole Bible in a year, and plans readers share.',
-            path: 'plans/',
+            path: 'explore/',
           });
         else if (route.tab === 'community')
           applySeo({ title: `Community – ${APP_NAME}`, description: 'Verses readers shared, and what they took from them.', path: 'community/' });
@@ -87,7 +93,7 @@ export default function App() {
   // A new page starts at the top (the reader places itself).
   useEffect(() => {
     if (route.name !== 'read') window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [route.name, route.name === 'books' ? route.book : route.name === 'plan' || route.name === 'post' || route.name === 'profile' ? route.id : route.name === 'planDay' ? `${route.id}/${route.day}` : '']);
+  }, [route.name, route.name === 'books' ? route.book : route.name === 'plan' || route.name === 'post' || route.name === 'profile' || route.name === 'group' ? route.id : route.name === 'planDay' ? `${route.id}/${route.day}` : '']);
 
   let screen;
   switch (route.name) {
@@ -121,6 +127,18 @@ export default function App() {
       break;
     case 'profile':
       screen = <ProfileScreen key={route.id} id={route.id} />;
+      break;
+    case 'groups':
+      screen = <GroupsScreen />;
+      break;
+    case 'newGroup':
+      screen = <NewGroupScreen />;
+      break;
+    case 'group':
+      screen = <GroupScreen key={route.id} id={route.id} />;
+      break;
+    case 'article':
+      screen = <ArticleScreen key={route.slug} slug={route.slug} />;
       break;
     case 'admin':
       screen = <AdminScreen />;

@@ -117,3 +117,7 @@ The NET Bible is not included: the bundled catalog is restricted to public-domai
 The community works like a simple photo feed for verses: readers like, comment on, save and share posts, follow each other, and have a profile page (`/u/<id>`) with everything they shared. Liking, saving and following need no account (they belong to the browser until someone signs in); posting, commenting and sharing a plan need an account with a real name.
 
 Plans readers share wait for review before anyone else can see them. Set `ADMIN_EMAILS` on the server (comma separated) to the accounts that review them; those people see **Review shared plans** on the Plans tab (`/admin`), can approve or decline with a note to the author, and can remove any post, comment or plan. Plans shared before reviews existed stay up.
+
+Readers can also start a **community** (`/groups`), like a church or study group: anyone can join, members post news, prayer requests and verses inside it, and its founder (or an admin) can remove posts or close it.
+
+The **Explore** tab (`/explore`, formerly Plans) has short articles (`src/data/explore.ts`) and the reading plans, including creative ones such as promise and fulfilment, the story behind a psalm, and word journeys.

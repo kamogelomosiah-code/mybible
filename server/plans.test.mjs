@@ -41,3 +41,15 @@ test('every plan picture exists, and every starter plan uses one of them', async
   }
   assert.equal(new Set(STARTER_PLANS.map((p) => p.id)).size, STARTER_PLANS.length, 'ids are unique');
 });
+
+test('every Explore article links to real plans, pictures and passages', async () => {
+  const { ARTICLES } = await import('../src/data/explore.ts');
+  const { PLAN_PICTURES } = await import('./plans.mjs');
+  const ids = new Set(STARTER_PLANS.map((p) => p.id));
+  assert.equal(new Set(ARTICLES.map((a) => a.slug)).size, ARTICLES.length);
+  for (const a of ARTICLES) {
+    assert.ok(PLAN_PICTURES.includes(a.illustration), a.slug);
+    if (a.plan) assert.ok(ids.has(a.plan), `${a.slug} -> ${a.plan}`);
+    for (const s of a.sections) if (s.passage) assert.ok(cleanPlanDays([[s.passage]]), `${a.slug}: ${JSON.stringify(s.passage)}`);
+  }
+});

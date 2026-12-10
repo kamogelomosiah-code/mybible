@@ -84,7 +84,7 @@ export function NewPlan() {
     <div className="min-h-dvh pb-16">
       <TopBar
         left={
-          <IconLink href={link('/plans')} label="All plans">
+          <IconLink href={link('/explore')} label="Explore">
             <ArrowLeft size={22} />
           </IconLink>
         }
