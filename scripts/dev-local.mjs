@@ -12,7 +12,6 @@ const env = {
   ...process.env,
   MASTERAPI_URL: 'http://localhost:4500',
   MASTERAPI_KEY: 'dev-key',
-  MASTERAPI_RESET_PATH: '/auth/reset-password',
   PORT: '3001',
   // Sign up as admin@example.com to try reviewing plans.
   ADMIN_EMAILS: 'admin@example.com',

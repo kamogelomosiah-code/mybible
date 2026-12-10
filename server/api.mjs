@@ -1,11 +1,13 @@
-// The accounts and saved-place API. People, passwords and saved data live in MasterAPI; this server holds the app key
-// and is the only thing that talks to it, so the browser never sees the key.
+// The accounts and saved-place API. Accounts (email, username, name, hashed PIN) and saved data
+// live in MasterAPI (server/accounts.mjs). This server holds the keys and is the only thing that talks to either.
 //   GET  /api/health                health and what is switched on
-//   POST /api/auth/signup           { email, password }                 -> { token, user }
-//   POST /api/auth/signin           { email, password }                 -> { token, user }
+//   POST /api/auth/signup           { name, username, email, pin, hint } -> { token, user }
+//   POST /api/auth/signin           { login (email or username), pin }  -> { token, user }   (5 wrong PINs lock the account a while)
 //   GET  /api/auth/me               (Bearer token)                      -> { user }
-//   POST /api/auth/reset            { email }                           -> { ok }   (MasterAPI emails a 6-digit code)
-//   POST /api/auth/reset/confirm    { email, code, password }           -> { token, user }
+//   POST /api/auth/signout          (Bearer token)                      -> { ok }
+//   POST /api/auth/recover          { login }                           -> { hint, email (masked) }   the hint written at sign-up
+//   POST /api/auth/reset            { login }                           -> { ok, email (masked) }     (MasterAPI emails a 6-digit code)
+//   POST /api/auth/reset/confirm    { login, code, pin, hint }          -> { token, user }
 //   GET  /api/profile               (Bearer token)                      -> { profile }
 //   PUT  /api/profile               (Bearer token) { ...fields }        -> { profile }
 //   GET  /api/posts?page=1          community feed (anyone)              -> { posts, more }
@@ -38,7 +40,7 @@
 //   POST /api/admin/plans/<id>      (admin) { decision: 'approve' | 'reject', reason } -> { plan }
 //   POST /api/ai/explain            { kind, reference, text, ... }      -> stream of { delta } … { done }  (OpenRouter or Gemini when their key is set)
 import { createHash } from 'node:crypto';
-import { MasterError } from './masterapi.mjs';
+import { AccountError } from './accounts.mjs';
 import { createGuides } from './guides.mjs';
 import { aiCheck, isVulgar, nameProblem, publicName } from './moderation.mjs';
 import { createKvStore } from './kvstore.mjs';
@@ -51,8 +53,6 @@ const validEmail = (e) => e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 
 const MINUTE = 60_000;
-const MIN_PASSWORD = 8;
-const MAX_PASSWORD = 200;
 const MAX_BODY = 256 * 1024; // highlights can be a few thousand entries
 const MAX_HIGHLIGHTS = 5000;
 
@@ -193,6 +193,8 @@ export function cleanProfile(input, now = Date.now()) {
 
 export function createApi({
   master,
+  /** Sign-up and sign-in (createAccounts in accounts.mjs). Without it the site has no accounts: reading and browsing still work. */
+  accounts = null,
   ai = { name: 'masterapi', stream: (o) => master.aiStream(o) },
   dailyVerses = [],
   allowedOrigins = [],
@@ -212,7 +214,8 @@ export function createApi({
   const corsOrigins = new Set(allowedOrigins.map(originOf).filter(Boolean));
 
   const perIp = createLimiter(ipLimit, 15 * MINUTE, now);
-  const signinPerEmail = createLimiter(8, 15 * MINUTE, now);
+  const signinPerLogin = createLimiter(20, 15 * MINUTE, now);
+  const recoverPerIp = createLimiter(30, 60 * MINUTE, now);
   const resetPerEmail = createLimiter(3, 60 * MINUTE, now);
   const resetPerIp = createLimiter(10, 60 * MINUTE, now);
   const codeTries = createLimiter(5, 15 * MINUTE, now);
@@ -227,37 +230,23 @@ export function createApi({
   const guides = createGuides({ ai, master, bibleText, now, log });
   const presence = createPresence({ now });
 
-  const uidOf = (u) => String(u.id ?? u._id ?? u.uid ?? sha256(normalizeEmail(u.email)));
+  const uidOf = (u) => String(u.id);
   /** The id others see for a reader (profiles, follows): derived from the account id, which itself is never published. */
   const aidOf = (uid) => sha256(`author:${uid}`).slice(0, 20);
   const AID_RE = /^[a-f0-9]{20}$/;
   const adminEmails = new Set(admins.map(normalizeEmail).filter(Boolean));
   const isAdmin = (u) => Boolean(u && adminEmails.has(normalizeEmail(u.email)));
   const kv = createKvStore(master);
-  const publicUser = (u) => ({ uid: uidOf(u), email: normalizeEmail(u.email) });
-
-  const checkPasswordRule = (password) => {
-    if (typeof password !== 'string' || password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) {
-      throw new HttpError(400, 'auth/weak-password', 'Password must be at least 8 characters');
-    }
-  };
-
-  /** Turns what MasterAPI said into the codes the app understands. Anything unexpected becomes a 502. */
-  const fromMaster = (e, kind) => {
-    if (!(e instanceof MasterError)) return e;
-    const text = e.message.toLowerCase();
-    if (kind === 'signup') {
-      if (e.status === 409 || /already|exist|registered|taken|in use/.test(text)) return new HttpError(409, 'auth/email-already-in-use', 'That email is already registered');
-      if (e.status === 400 && /password/.test(text)) return new HttpError(400, 'auth/weak-password', 'Password must be at least 8 characters');
-      if (e.status === 400 && /email/.test(text)) return new HttpError(400, 'auth/invalid-email', 'Enter a valid email address');
-    }
-    if (kind === 'signin' && [400, 401, 403, 404].includes(e.status)) return new HttpError(401, 'auth/invalid-credential', 'Wrong email or password');
-    return e;
+  const publicUser = (u) => ({ uid: uidOf(u), email: normalizeEmail(u.email), username: u.username, name: u.name || '' });
+  const bearer = (req) => /^Bearer (.+)$/.exec(req.headers.authorization || '')?.[1] ?? null;
+  const needAccounts = () => {
+    if (!accounts) throw new HttpError(503, 'accounts/off', 'Accounts are not set up on this site');
+    return accounts;
   };
 
   async function requireUser(req) {
-    const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
-    const user = m ? await master.me(m[1]) : null;
+    const token = bearer(req);
+    const user = token && accounts ? await accounts.me(token) : null;
     if (!user) throw new HttpError(401, 'auth/unauthenticated', 'Please sign in again');
     return user;
   }
@@ -293,57 +282,66 @@ export function createApi({
   }
 
   const routes = {
-    'GET /api/health': async () => ({ ok: true, accounts: true, email: master.canResetPassword, ai: true, community: true, plans: true, guides: true, presence: true, likes: true, social: true, reviews: true, groups: true }),
+    'GET /api/health': async () => ({ ok: true, accounts: Boolean(accounts), email: Boolean(accounts), ai: true, community: true, plans: true, guides: true, presence: true, likes: true, social: true, reviews: true, groups: true }),
 
     'POST /api/auth/signup': async (req, body) => {
-      const email = normalizeEmail(body.email);
-      if (!validEmail(email)) throw new HttpError(400, 'auth/invalid-email', 'Enter a valid email address');
-      checkPasswordRule(body.password);
+      const name = clean(body.name, 40);
+      const problem = nameProblem(name);
+      if (problem) throw new HttpError(400, 'share/bad-name', problem);
+      const username = String(body.username ?? '');
+      if (isVulgar(username) || containsProfanity(username.replace(/[._]/g, ' '))) throw new HttpError(400, 'auth/invalid-username', 'Please choose a kinder username');
+      const r = await needAccounts().signUp({ email: body.email, username, name, pin: body.pin, hint: clean(body.hint, 200) });
+      // The name also goes on the profile, so sharing and the community know it straight away.
+      const uid = r.user.id;
       try {
-        const r = await master.register(email, body.password);
-        return { token: r.token, user: publicUser(r.user ?? { email }) };
+        await master.kvPut(profileKey(uid), { ...((await master.kvGet(profileKey(uid))) ?? {}), name });
+        await savePublicProfile(uid, { name });
       } catch (e) {
-        throw fromMaster(e, 'signup');
+        log.warn('[auth] saved the account, but not its profile name', e?.message);
       }
+      return { token: r.token, user: publicUser(r.user) };
     },
 
     'POST /api/auth/signin': async (req, body) => {
-      const email = normalizeEmail(body.email);
-      if (!signinPerEmail.hit(email)) throw new HttpError(429, 'auth/too-many-requests', 'Too many tries');
-      if (!validEmail(email) || typeof body.password !== 'string' || !body.password) throw new HttpError(401, 'auth/invalid-credential', 'Wrong email or password');
-      try {
-        const r = await master.login(email, body.password);
-        signinPerEmail.reset(email);
-        return { token: r.token, user: publicUser(r.user ?? { email }) };
-      } catch (e) {
-        throw fromMaster(e, 'signin');
-      }
+      const login = String(body.login ?? body.email ?? '').trim().toLowerCase().slice(0, 254);
+      if (!login) throw new HttpError(401, 'auth/invalid-credential', 'Wrong email, username or PIN');
+      if (!signinPerLogin.hit(login)) throw new HttpError(429, 'auth/too-many-requests', 'Too many tries');
+      const r = await needAccounts().signIn(login, String(body.pin ?? ''));
+      return { token: r.token, user: publicUser(r.user) };
     },
 
     'GET /api/auth/me': async (req) => ({ user: publicUser(await requireUser(req)) }),
 
-    'POST /api/auth/reset': async (req, body) => {
-      if (!master.canResetPassword) throw new HttpError(501, 'email/not-configured', 'Password reset isn’t set up on this site yet');
-      const email = normalizeEmail(body.email);
-      if (!validEmail(email)) throw new HttpError(400, 'auth/invalid-email', 'Enter a valid email address');
-      if (!resetPerEmail.hit(email) || !resetPerIp.hit(clientIp(req))) throw new HttpError(429, 'auth/too-many-requests', 'Too many tries');
-      await master.otpSend(email);
+    'POST /api/auth/signout': async (req) => {
+      await needAccounts().signOut(bearer(req));
       return { ok: true };
     },
 
+    'POST /api/auth/recover': async (req, body) => {
+      if (!recoverPerIp.hit(clientIp(req))) throw new HttpError(429, 'auth/too-many-requests', 'Too many tries');
+      const r = await needAccounts().recovery(body.login);
+      if (!r) throw new HttpError(404, 'auth/user-not-found', 'We couldn’t find an account with that email or username');
+      return { hint: r.hint, email: r.maskedEmail, locked: r.locked };
+    },
+
+    'POST /api/auth/reset': async (req, body) => {
+      const r = await needAccounts().recovery(body.login);
+      if (!r) throw new HttpError(404, 'auth/user-not-found', 'We couldn’t find an account with that email or username');
+      if (!resetPerEmail.hit(r.email) || !resetPerIp.hit(clientIp(req))) throw new HttpError(429, 'auth/too-many-requests', 'Too many tries');
+      await master.otpSend(r.email);
+      return { ok: true, email: r.maskedEmail };
+    },
+
     'POST /api/auth/reset/confirm': async (req, body) => {
-      if (!master.canResetPassword) throw new HttpError(501, 'email/not-configured', 'Password reset isn’t set up on this site yet');
-      const email = normalizeEmail(body.email);
-      if (!validEmail(email)) throw new HttpError(400, 'auth/invalid-email', 'Enter a valid email address');
-      checkPasswordRule(body.password);
-      if (!codeTries.hit(email)) throw new HttpError(429, 'auth/too-many-requests', 'Too many tries');
-      if (!/^\d{4,8}$/.test(String(body.code ?? '')) || !(await master.otpVerify(email, String(body.code)))) {
+      const r = await needAccounts().recovery(body.login);
+      if (!r) throw new HttpError(400, 'auth/invalid-action-code', 'That code is wrong or has expired');
+      if (!codeTries.hit(r.email)) throw new HttpError(429, 'auth/too-many-requests', 'Too many tries');
+      if (!/^\d{4,8}$/.test(String(body.code ?? '')) || !(await master.otpVerify(r.email, String(body.code)))) {
         throw new HttpError(400, 'auth/invalid-action-code', 'That code is wrong or has expired');
       }
-      await master.setPassword(email, body.password);
-      codeTries.reset(email);
-      const r = await master.login(email, body.password);
-      return { token: r.token, user: publicUser(r.user ?? { email }) };
+      const next = await accounts.resetPin(r.email, String(body.pin ?? ''), clean(body.hint, 200));
+      codeTries.reset(r.email);
+      return { token: next.token, user: publicUser(next.user) };
     },
 
     'GET /api/profile': async (req) => {
@@ -359,6 +357,7 @@ export function createApi({
       const merged = { ...((await master.kvGet(key)) ?? {}), ...fields };
       await master.kvPut(key, merged);
       if ('name' in fields || 'bio' in fields) await savePublicProfile(uidOf(user), { name: merged.name, bio: merged.bio });
+      if ('name' in fields && accounts && !nameProblem(merged.name ?? '')) await accounts.setName(uidOf(user), merged.name).catch(() => {});
       return { profile: merged };
     },
   };
@@ -392,10 +391,10 @@ export function createApi({
   };
 
   async function optionalUser(req) {
-    const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
-    if (!m) return null;
+    const token = bearer(req);
+    if (!token || !accounts) return null;
     try {
-      return await master.me(m[1]);
+      return await accounts.me(token);
     } catch {
       return null;
     }
@@ -1152,6 +1151,10 @@ export function createApi({
     } catch (e) {
       if (res.headersSent) res.end();
       else if (e instanceof HttpError) send(res, e.status, { error: { code: e.code, message: e.message } }, cors);
+      else if (e instanceof AccountError) {
+        const extra = { ...(e.triesLeft !== undefined ? { triesLeft: e.triesLeft } : {}), ...(e.retryAfter ? { retryAfter: e.retryAfter } : {}) };
+        send(res, e.status, { error: { code: e.code, message: e.message, ...extra } }, { ...cors, ...(e.retryAfter ? { 'Retry-After': String(e.retryAfter) } : {}) });
+      }
       else {
         log.error('[api]', e);
         const ai = url.pathname.startsWith('/api/ai/');

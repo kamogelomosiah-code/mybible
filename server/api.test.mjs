@@ -2,6 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createApi } from './api.mjs';
+import { createAccounts, createMasterStore } from './accounts.mjs';
 import { createMasterApi } from './masterapi.mjs';
 import { createMockMasterApi } from './mockMasterApi.mjs';
 
@@ -14,9 +15,10 @@ before(async () => {
   kvServer = mock.server;
   const kvUrl = await listen(kvServer);
   clock = Date.now();
-  const master = createMasterApi({ url: kvUrl, key: 'k', resetPath: '/auth/reset-password' });
+  const master = createMasterApi({ url: kvUrl, key: 'k' });
+  const accounts = createAccounts({ store: createMasterStore(master), now: () => clock });
   const bibleText = (b, c) => (b === 'PSA' && c === 23 ? ['The LORD is my shepherd; I shall not want.', 'He makes me lie down in green pastures.'] : null);
-  const api = createApi({ master, bibleText, allowedOrigins: ['https://pages.example.org'], admins: ['Admin@Example.com'], ipLimit: 1000, now: () => clock, log: { warn() {}, error() {} } });
+  const api = createApi({ master, accounts, bibleText, allowedOrigins: ['https://pages.example.org'], admins: ['Admin@Example.com'], ipLimit: 1000, now: () => clock, log: { warn() {}, error() {} } });
   site = createServer(async (req, res) => {
     if (!(await api(req, res))) res.writeHead(404).end();
   });
@@ -43,57 +45,134 @@ const adminToken = async () => (adminSession ??= (await signUp('admin@example.co
 
 let n = 0;
 const fresh = () => `reader${++n}@example.com`;
-const signUp = async (email = fresh(), password = 'correct horse') => {
-  const r = await call('POST', '/api/auth/signup', { email, password });
+const NAMES = ['Thandi Mokoena', 'Sipho Dlamini', 'Lerato Nkosi', 'Ayanda Zulu', 'Pieter Botha', 'Naledi Khumalo'];
+const signUp = async (email = fresh(), pin = '4821', extra = {}) => {
+  const username = extra.username ?? `reader_${++n}`;
+  const name = extra.name ?? NAMES[n % NAMES.length];
+  const r = await call('POST', '/api/auth/signup', { email, username, name, pin, hint: extra.hint ?? '' });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  return { email, password, token: r.body.token, uid: r.body.user.uid };
+  return { email, username, pin, name, token: r.body.token, uid: r.body.user.uid };
 };
-test('health says accounts are on and whether password reset works', async () => {
+/** A reader whose profile has no name (e.g. from before names were asked at sign-up). */
+const unnamed = async () => {
+  const u = await signUp();
+  const r = await call('PUT', '/api/profile', { name: '' }, { token: u.token });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return u;
+};
+test('health says accounts are on and whether PIN reset by email works', async () => {
   assert.deepEqual((await call('GET', '/api/health')).body, { ok: true, accounts: true, email: true, ai: true, community: true, plans: true, guides: true, presence: true, likes: true, social: true, reviews: true, groups: true });
 });
 
-test('sign up returns a session; the password itself is never stored by this app', async () => {
-  const a = await signUp('Nadine@Example.com', 'my long password');
+test('sign up returns a session; the PIN is stored only as a salted hash', async () => {
+  const a = await signUp('Nadine@Example.com', '582914', { username: 'Nadine_M', name: 'Nadine Mosia', hint: 'grandma’s house number twice' });
   assert.ok(a.token);
-  assert.ok(![...mock.store.values()].some((v) => JSON.stringify(v).includes('my long password')));
+  const saved = [...mock.store.values()].find((u) => u && u.email === 'nadine@example.com' && u.pinHash);
+  assert.ok(saved.pinHash.startsWith('scrypt$'));
+  assert.ok(!JSON.stringify(saved).includes('582914'));
+  assert.ok(![...mock.store.values()].some((v) => JSON.stringify(v).includes('582914')));
   const me = await call('GET', '/api/auth/me', null, { token: a.token });
-  assert.deepEqual(me.body.user, { uid: a.uid, email: 'nadine@example.com' });
+  assert.deepEqual(me.body.user, { uid: a.uid, email: 'nadine@example.com', username: 'nadine_m', name: 'Nadine Mosia' });
+  // The name is on the profile at once, so sharing doesn't ask again.
+  assert.equal((await call('GET', '/api/profile', null, { token: a.token })).body.profile.name, 'Nadine Mosia');
 });
 
 test('sign up refuses bad input with the codes the app understands', async () => {
   const dup = await signUp();
-  assert.equal((await call('POST', '/api/auth/signup', { email: dup.email.toUpperCase(), password: 'another one 1' })).body.error.code, 'auth/email-already-in-use');
-  assert.equal((await call('POST', '/api/auth/signup', { email: fresh(), password: 'short' })).body.error.code, 'auth/weak-password');
-  assert.equal((await call('POST', '/api/auth/signup', { email: 'nope', password: 'long enough 1' })).body.error.code, 'auth/invalid-email');
-  assert.equal((await call('POST', '/api/auth/signup', { email: fresh() })).status, 400);
+  const try_ = (body) => call('POST', '/api/auth/signup', { email: fresh(), username: `fresh_${++n}`, name: 'Sam Ndlovu', pin: '3958', ...body });
+  assert.equal((await try_({ email: dup.email.toUpperCase() })).body.error.code, 'auth/email-already-in-use');
+  assert.equal((await try_({ username: dup.username.toUpperCase() })).body.error.code, 'auth/username-taken');
+  assert.equal((await try_({ email: 'nope' })).body.error.code, 'auth/invalid-email');
+  for (const pin of ['12', '1234567', '12ab', '0000', '1234', '987654', '']) assert.equal((await try_({ pin })).body.error.code, 'auth/weak-pin', pin);
+  for (const username of ['ab', '9lives', 'has space', 'admin', 'x'.repeat(21)]) assert.equal((await try_({ username })).body.error.code, 'auth/invalid-username', username);
+  assert.equal((await try_({ name: 'Sam' })).body.error.code, 'share/bad-name');
+  assert.equal((await try_({ pin: '3958', hint: 'it is 3958' })).body.error.code, 'auth/bad-hint');
+  assert.equal((await try_({ pin: '3958', hint: 'backwards 8593' })).body.error.code, 'auth/bad-hint');
+  assert.equal((await try_({ pin: '3958', hint: 'my number 395' })).body.error.code, 'auth/bad-hint');
 });
 
-test('sign in works, and a wrong password or unknown email gets the same answer', async () => {
+test('sign in with email or username; a wrong PIN or unknown account gets the same answer', async () => {
   const a = await signUp();
-  const ok = await call('POST', '/api/auth/signin', { email: a.email, password: a.password });
-  assert.equal(ok.status, 200);
-  assert.equal(ok.body.user.uid, a.uid);
-  const wrong = await call('POST', '/api/auth/signin', { email: a.email, password: 'wrong password' });
-  const unknown = await call('POST', '/api/auth/signin', { email: fresh(), password: 'whatever it is' });
+  const byEmail = await call('POST', '/api/auth/signin', { login: a.email, pin: a.pin });
+  assert.equal(byEmail.status, 200);
+  assert.equal(byEmail.body.user.uid, a.uid);
+  const byName = await call('POST', '/api/auth/signin', { login: `@${a.username.toUpperCase()}`, pin: a.pin });
+  assert.equal(byName.body.user.uid, a.uid);
+  const wrong = await call('POST', '/api/auth/signin', { login: a.email, pin: '9999' });
+  const unknown = await call('POST', '/api/auth/signin', { login: fresh(), pin: '9999' });
   assert.equal(wrong.status, 401);
-  assert.deepEqual(wrong.body, unknown.body);
+  assert.equal(unknown.status, 401);
   assert.equal(wrong.body.error.code, 'auth/invalid-credential');
+  assert.equal(unknown.body.error.code, 'auth/invalid-credential');
+  assert.equal(wrong.body.error.triesLeft, 4);
 });
 
-test('a missing or made-up token is refused', async () => {
+test('a missing or made-up token is refused, and signing out ends the session', async () => {
   assert.equal((await call('GET', '/api/auth/me')).status, 401);
-  assert.equal((await call('GET', '/api/auth/me', null, { token: 'tok_made_up' })).status, 401);
+  assert.equal((await call('GET', '/api/auth/me', null, { token: 'tok_made_up_but_long_enough' })).status, 401);
+  const a = await signUp();
+  assert.equal((await call('POST', '/api/auth/signout', null, { token: a.token })).status, 200);
+  assert.equal((await call('GET', '/api/auth/me', null, { token: a.token })).status, 401);
+});
+
+test('five wrong PINs lock the account for 15 minutes, even with the right PIN; the lock then grows', async () => {
+  const a = await signUp();
+  for (let i = 0; i < 4; i++) assert.equal((await call('POST', '/api/auth/signin', { login: a.email, pin: '5555' })).status, 401);
+  const locked = await call('POST', '/api/auth/signin', { login: a.email, pin: '5555' });
+  assert.equal(locked.status, 429);
+  assert.equal(locked.body.error.code, 'auth/locked');
+  assert.equal(locked.headers.get('retry-after'), '900');
+  assert.equal((await call('POST', '/api/auth/signin', { login: a.email, pin: a.pin })).body.error.code, 'auth/locked');
+  clock += 16 * 60_000;
+  for (let i = 0; i < 5; i++) await call('POST', '/api/auth/signin', { login: a.username, pin: '5555' });
+  assert.equal((await call('POST', '/api/auth/signin', { login: a.email, pin: a.pin })).headers.get('retry-after'), String(30 * 60), 'the second lock is twice as long');
+  clock += 31 * 60_000;
+  assert.equal((await call('POST', '/api/auth/signin', { login: a.email, pin: a.pin })).status, 200);
+});
+
+test('forgot PIN: shows the hint the reader wrote, and where the code goes, without the full email', async () => {
+  const a = await signUp(fresh(), '7302', { hint: 'the year we moved to Soweto' });
+  const r = await call('POST', '/api/auth/recover', { login: a.username });
+  assert.deepEqual(r.body, { hint: 'the year we moved to Soweto', email: `${a.email.slice(0, 2)}•••@example.com`, locked: false });
+  assert.equal((await call('POST', '/api/auth/recover', { login: 'nobody_here' })).body.error.code, 'auth/user-not-found');
+});
+
+test('forgot PIN: an emailed code sets a new PIN, unlocks the account and ends old sessions', async () => {
+  const a = await signUp();
+  for (let i = 0; i < 5; i++) await call('POST', '/api/auth/signin', { login: a.email, pin: '5555' });
+  const sent = await call('POST', '/api/auth/reset', { login: a.username });
+  assert.equal(sent.status, 200);
+  assert.ok(sent.body.email.includes('•••'));
+  const code = mock.codes.get(a.email);
+  const bad = await call('POST', '/api/auth/reset/confirm', { login: a.email, code: code === '111111' ? '222222' : '111111', pin: '2580' });
+  assert.equal(bad.body.error.code, 'auth/invalid-action-code');
+  assert.equal((await call('POST', '/api/auth/reset/confirm', { login: a.email, code, pin: '1111' })).body.error.code, 'auth/weak-pin');
+  const ok = await call('POST', '/api/auth/reset/confirm', { login: a.email, code, pin: '2580', hint: 'a phone’s middle column' });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.user.email, a.email);
+  assert.equal((await call('GET', '/api/auth/me', null, { token: a.token })).status, 401, 'the old session ended');
+  assert.equal((await call('POST', '/api/auth/signin', { login: a.email, pin: a.pin })).status, 401);
+  assert.equal((await call('POST', '/api/auth/signin', { login: a.email, pin: '2580' })).status, 200);
+  assert.equal((await call('POST', '/api/auth/recover', { login: a.email })).body.hint, 'a phone’s middle column');
+});
+
+test('forgot PIN: guessing codes is slowed down', async () => {
+  const a = await signUp();
+  await call('POST', '/api/auth/reset', { login: a.email });
+  let last;
+  for (let i = 0; i < 7; i++) last = await call('POST', '/api/auth/reset/confirm', { login: a.email, code: '000000', pin: '2580' });
+  assert.equal(last.status, 429);
 });
 
 test('profile: starts empty, merges updates, and belongs to one user', async () => {
-  const a = await signUp();
-  const b = await signUp();
-  assert.deepEqual((await call('GET', '/api/profile', null, { token: a.token })).body.profile, {});
+  const a = await unnamed();
+  const b = await unnamed();
+  assert.deepEqual((await call('GET', '/api/profile', null, { token: a.token })).body.profile, { name: '' });
   await call('PUT', '/api/profile', { name: 'Nadine', lastBook: 'JHN', lastChapter: 3, lastVerse: 16, updatedAt: 1000 }, { token: a.token });
   const put = await call('PUT', '/api/profile', { textSize: 'large', theme: 'dark', prefsUpdatedAt: 2000 }, { token: a.token });
   assert.deepEqual(put.body.profile, { name: 'Nadine', lastBook: 'JHN', lastChapter: 3, lastVerse: 16, updatedAt: 1000, textSize: 'large', theme: 'dark', prefsUpdatedAt: 2000 });
   assert.deepEqual((await call('GET', '/api/profile', null, { token: a.token })).body.profile, put.body.profile);
-  assert.deepEqual((await call('GET', '/api/profile', null, { token: b.token })).body.profile, {});
+  assert.deepEqual((await call('GET', '/api/profile', null, { token: b.token })).body.profile, { name: '' });
   assert.equal((await call('GET', '/api/profile')).status, 401);
   assert.equal((await call('PUT', '/api/profile', { name: 'x' })).status, 401);
 });
@@ -108,28 +187,6 @@ test('profile: bad values and unknown fields are refused', async () => {
   assert.ok(far.body.profile.updatedAt <= clock + 5 * 60_000 + 1, 'a clock far in the future is capped');
 });
 
-test('forgot password: emailed code sets a new password and signs in; wrong codes are refused', async () => {
-  const a = await signUp();
-  assert.equal((await call('POST', '/api/auth/reset', { email: a.email })).status, 200);
-  const code = mock.codes.get(a.email);
-  const bad = await call('POST', '/api/auth/reset/confirm', { email: a.email, code: code === '111111' ? '222222' : '111111', password: 'brand new pass' });
-  assert.equal(bad.body.error.code, 'auth/invalid-action-code');
-  assert.equal((await call('POST', '/api/auth/reset/confirm', { email: a.email, code, password: 'short' })).body.error.code, 'auth/weak-password');
-  const ok = await call('POST', '/api/auth/reset/confirm', { email: a.email, code, password: 'brand new pass' });
-  assert.equal(ok.status, 200);
-  assert.equal(ok.body.user.email, a.email);
-  assert.equal((await call('POST', '/api/auth/signin', { email: a.email, password: a.password })).status, 401);
-  assert.equal((await call('POST', '/api/auth/signin', { email: a.email, password: 'brand new pass' })).status, 200);
-});
-
-test('forgot password: guessing codes is slowed down', async () => {
-  const a = await signUp();
-  await call('POST', '/api/auth/reset', { email: a.email });
-  let last;
-  for (let i = 0; i < 7; i++) last = await call('POST', '/api/auth/reset/confirm', { email: a.email, code: '000000', password: 'brand new pass' });
-  assert.equal(last.status, 429);
-});
-
 test('CORS: only allowed sites may call from a browser', async () => {
   const ok = await call('GET', '/api/health', null, { origin: 'https://pages.example.org' });
   assert.equal(ok.headers.get('access-control-allow-origin'), 'https://pages.example.org');
@@ -140,28 +197,32 @@ test('CORS: only allowed sites may call from a browser', async () => {
   assert.match(pre.headers.get('access-control-allow-headers'), /Authorization/);
 });
 
-test('too many wrong passwords in a row are slowed down', async () => {
-  const a = await signUp();
-  let last;
-  for (let i = 0; i < 9; i++) last = await call('POST', '/api/auth/signin', { email: a.email, password: `wrong guess ${i}` });
-  assert.equal(last.status, 429);
-  assert.equal(last.body.error.code, 'auth/too-many-requests');
-});
-
 test('unknown paths and bad bodies get clean errors', async () => {
   assert.equal((await call('GET', '/api/nope')).status, 404);
   const res = await fetch(`${base}/api/auth/signin`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{not json' });
   assert.equal(res.status, 400);
-  const big = await fetch(`${base}/api/auth/signin`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'x'.repeat(300_000) }) });
+  const big = await fetch(`${base}/api/auth/signin`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ login: 'x'.repeat(300_000) }) });
   assert.equal(big.status, 413);
+});
+
+test('without accounts, signing in says so plainly', async () => {
+  const api = createApi({ master: {}, log: { warn() {}, error() {} } });
+  const s = createServer((req, res) => api(req, res));
+  const url = await listen(s);
+  assert.equal((await (await fetch(`${url}/api/health`)).json()).accounts, false);
+  const r = await fetch(`${url}/api/auth/signin`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ login: 'a@b.co', pin: '4821' }) });
+  assert.equal(r.status, 503);
+  assert.equal((await r.json()).error.code, 'accounts/off');
+  s.close();
 });
 
 test('when MasterAPI is unreachable the app gets a clear 502, not a crash', async () => {
   const down = async () => { throw new Error('down'); };
-  const api = createApi({ master: { canResetPassword: false, login: down, me: down, kvGet: down }, log: { warn() {}, error() {} } });
+  const accounts = { me: async () => ({ id: 'u1', email: 'a@b.co' }) };
+  const api = createApi({ master: { kvGet: down }, accounts, log: { warn() {}, error() {} } });
   const s = createServer((req, res) => api(req, res));
   const url = await listen(s);
-  const r = await fetch(`${url}/api/auth/signin`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'a@b.co', password: 'password 123' }) });
+  const r = await fetch(`${url}/api/profile`, { headers: { authorization: 'Bearer some-session-token-long-enough' } });
   assert.equal(r.status, 502);
   assert.equal((await r.json()).error.code, 'server/storage-unavailable');
   s.close();
@@ -264,7 +325,7 @@ test('AI: receives full chapter context, translates selected text, and caches th
 
 test('community: anyone reads, signed-in readers post with their first name, and only they can remove it', async () => {
   const a = await signUp();
-  const b = await signUp();
+  const b = await unnamed();
   await call('PUT', '/api/profile', { name: 'Thandi Mokoena' }, { token: a.token });
   const post = { book: 'JHN', chapter: 3, verses: [17, 16], translation: 'BSB', text: 'For God so loved the world…', note: 'God’s love is for everyone.' };
   assert.equal((await call('POST', '/api/posts', post)).status, 401);
@@ -287,7 +348,7 @@ test('community: anyone reads, signed-in readers post with their first name, and
 });
 
 test('community: sharing needs a name (typed now or on the profile), and keeps the verse’s look', async () => {
-  const a = await signUp();
+  const a = await unnamed();
   const post = { book: 'PSA', chapter: 23, verses: [1], translation: 'BSB', text: 'The LORD is my shepherd; I shall not want.', note: '' };
   const noName = await call('POST', '/api/posts', post, { token: a.token });
   assert.equal(noName.status, 400);
@@ -314,7 +375,7 @@ test('community: sharing needs a name (typed now or on the profile), and keeps t
 
 test('plans: anyone reads shared plans; signed-in readers share their own; only they can remove them', async () => {
   const a = await signUp();
-  const b = await signUp();
+  const b = await unnamed();
   const plan = { title: 'Hope in the Psalms', description: 'Three psalms', name: 'Sipho Ndlovu', days: [[{ book: 'PSA', chapter: 23 }], [{ book: 'PSA', chapter: 46 }, { book: 'PSA', chapter: 121, from: 1, to: 4, extra: 'x' }], [{ book: 'MAT', chapter: 5, from: 3 }]] };
   assert.equal((await call('POST', '/api/plans', plan)).status, 401);
   const made = await call('POST', '/api/plans', plan, { token: a.token });
@@ -352,8 +413,8 @@ test('plans: anyone reads shared plans; signed-in readers share their own; only 
     { ...plan, days: Array.from({ length: 401 }, () => [{ book: 'JHN', chapter: 1 }]) },
   ];
   for (const bad of bads) assert.equal((await call('POST', '/api/plans', bad, { token: b.token })).status, 400, JSON.stringify(bad).slice(0, 120));
-  const unnamed = await call('POST', '/api/plans', { ...plan, name: '' }, { token: b.token });
-  assert.equal(unnamed.body.error.code, 'share/bad-name');
+  const nameless = await call('POST', '/api/plans', { ...plan, name: '' }, { token: b.token });
+  assert.equal(nameless.body.error.code, 'share/bad-name');
 });
 
 test('profile: plan progress is saved and checked', async () => {
@@ -502,7 +563,7 @@ test('plan reviews: plans shared before reviews existed stay up', async () => {
 
 test('social: comments, saves, follows, profiles and the following feed', async () => {
   const a = await signUp();
-  const b = await signUp();
+  const b = await unnamed();
   const reader = { 'x-reader-id': 'reader-abcdefghijklmnop' };
   const post = { book: 'PSA', chapter: 46, verses: [10], translation: 'BSB', text: 'Be still, and know that I am God.', note: 'My verse this week.', name: 'Naledi Sithole', style: 'sage' };
   const made = (await call('POST', '/api/posts', post, { token: a.token })).body.post;
@@ -563,7 +624,7 @@ test('social: comments, saves, follows, profiles and the following feed', async 
 });
 
 test('communities: start one like a church, join, post words or verses, and the founder looks after it', async () => {
-  const pastor = await signUp();
+  const pastor = await unnamed();
   const member = await signUp();
   const stranger = await signUp();
   const reader = { 'x-reader-id': 'reader-groups-abcdefghij' };

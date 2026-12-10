@@ -1,8 +1,8 @@
 // Runs the site: serves dist/ and the accounts API (/api/*). This is what `npm start` runs, and what Render runs.
 // Settings (environment variables), all optional; without MASTERAPI_URL and MASTERAPI_KEY the site is just the reader, with no sign-in:
-//   MASTERAPI_URL, MASTERAPI_KEY   your MasterAPI: it signs people up and in and stores their saved place and settings
+//   MASTERAPI_URL, MASTERAPI_KEY   your MasterAPI: stores accounts (email, username, name, PIN hash), saved places, settings, posts and plans,
+//                                  and emails the PIN reset codes
 //   ALLOWED_ORIGINS                other sites allowed to call the API, comma separated (e.g. https://kamogelomosiah-code.github.io)
-//   MASTERAPI_RESET_PATH           only if MasterAPI has a "set new password" call; turns on "Forgot password?" (see docs/ACCOUNTS-SETUP.md)
 //   OPENROUTER_API_KEY             OpenRouter key for AI Explain (Responses API). This is the AI the app uses when it is set
 //   OPENROUTER_MODEL               optional OpenRouter model id; defaults to openai/gpt-4o-mini (see server/openrouter.mjs)
 //   GEMINI_API_KEY, GEMINI_MODEL   Google Gemini instead, used only when OPENROUTER_API_KEY is not set
@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { createApi } from './server/api.mjs';
+import { createAccounts, createMasterStore } from './server/accounts.mjs';
 import { createGemini } from './server/gemini.mjs';
 import { createOpenRouter } from './server/openrouter.mjs';
 import { createMasterApi } from './server/masterapi.mjs';
@@ -40,7 +41,9 @@ function bibleText(book, chapter) {
 
 let api = null;
 if (env.MASTERAPI_URL && env.MASTERAPI_KEY) {
-  const master = createMasterApi({ url: env.MASTERAPI_URL, key: env.MASTERAPI_KEY, resetPath: env.MASTERAPI_RESET_PATH || '' });
+  const master = createMasterApi({ url: env.MASTERAPI_URL, key: env.MASTERAPI_KEY });
+  // Accounts (email, username, name, PIN hash) are saved in MasterAPI too.
+  const accounts = createAccounts({ store: createMasterStore(master) });
   // The AI behind Explain: OpenRouter if its key is set, else Gemini, else MasterAPI's own.
   const ai = env.OPENROUTER_API_KEY
     ? createOpenRouter({
@@ -55,6 +58,7 @@ if (env.MASTERAPI_URL && env.MASTERAPI_KEY) {
   console.log(ai ? `[ai] AI Explain uses ${ai.name} (${ai.model}).` : '[ai] No OPENROUTER_API_KEY or GEMINI_API_KEY: AI Explain uses MasterAPI’s AI.');
   api = createApi({
     master,
+    accounts,
     dailyVerses,
     bibleText,
     admins: (env.ADMIN_EMAILS || '').split(',').map((s) => s.trim()).filter(Boolean),

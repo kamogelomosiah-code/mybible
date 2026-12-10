@@ -121,7 +121,8 @@ export function SettingsScreen() {
             ) : account.user ? (
               <div className="space-y-4">
                 <p>
-                  Signed in as <strong className="break-all font-semibold">{account.user.email}</strong>. Your place and settings follow you to
+                  Signed in as <strong className="break-all font-semibold">{account.user.username ? `@${account.user.username}` : account.user.email}</strong>
+                  {account.user.username && <span className="text-subtle"> ({account.user.email})</span>}. Your place and settings follow you to
                   other devices.
                 </p>
                 <SecondaryButton onClick={signOut} disabled={signingOut}>
