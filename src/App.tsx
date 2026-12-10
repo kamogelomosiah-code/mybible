@@ -5,7 +5,9 @@ import { TEXT_PX, usePrefs } from './lib/prefs.ts';
 import { applySeo } from './lib/seo.ts';
 import { TRANSLATION_BY_ID } from './data/translations.ts';
 import { useRoute } from './lib/router.ts';
+import { AdminScreen } from './screens/AdminScreen.tsx';
 import { Auth } from './screens/Auth.tsx';
+import { ProfileScreen } from './screens/ProfileScreen.tsx';
 import { ResetPassword } from './screens/ResetPassword.tsx';
 import { Books } from './screens/Books.tsx';
 import { Home } from './screens/Home.tsx';
@@ -49,7 +51,11 @@ export default function App() {
       case 'plan':
       case 'planDay':
       case 'post':
+      case 'profile':
         break; // these screens set their own title once their content is loaded
+      case 'admin':
+        applySeo({ title: `Review plans – ${APP_NAME}`, path: 'admin/', noindex: true });
+        break;
       case 'newPlan':
         applySeo({ title: `New reading plan – ${APP_NAME}`, description: 'Make a Bible reading plan and share it.', path: 'plans/new/', noindex: true });
         break;
@@ -81,7 +87,7 @@ export default function App() {
   // A new page starts at the top (the reader places itself).
   useEffect(() => {
     if (route.name !== 'read') window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [route.name, route.name === 'books' ? route.book : route.name === 'plan' || route.name === 'post' ? route.id : route.name === 'planDay' ? `${route.id}/${route.day}` : '']);
+  }, [route.name, route.name === 'books' ? route.book : route.name === 'plan' || route.name === 'post' || route.name === 'profile' ? route.id : route.name === 'planDay' ? `${route.id}/${route.day}` : '']);
 
   let screen;
   switch (route.name) {
@@ -113,8 +119,14 @@ export default function App() {
     case 'newPlan':
       screen = <NewPlan />;
       break;
+    case 'profile':
+      screen = <ProfileScreen key={route.id} id={route.id} />;
+      break;
+    case 'admin':
+      screen = <AdminScreen />;
+      break;
     default:
-      screen = <Home tab={route.tab ?? 'read'} />;
+      screen = <Home tab={(route.name === 'home' && route.tab) || 'read'} />;
   }
   return <AccountProvider>{screen}</AccountProvider>;
 }

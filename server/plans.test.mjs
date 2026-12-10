@@ -27,3 +27,17 @@ test('the server accepts the same verse looks the app offers', async () => {
   const { VERSE_STYLES } = await import('./api.mjs');
   assert.deepEqual(VERSE_STYLES, APP.map((s) => s.id));
 });
+
+test('every plan picture exists, and every starter plan uses one of them', async () => {
+  const { existsSync } = await import('node:fs');
+  const { PLAN_PICTURES } = await import('./plans.mjs');
+  const { PLAN_PICTURES: APP_PICTURES } = await import('../src/lib/plan.ts');
+  assert.deepEqual(PLAN_PICTURES, APP_PICTURES);
+  for (const name of PLAN_PICTURES) assert.ok(existsSync(new URL(`../public/illustrations/${name}.svg`, import.meta.url)), name);
+  for (const p of STARTER_PLANS) {
+    assert.ok(PLAN_PICTURES.includes(p.illustration), p.id);
+    assert.ok(p.about && p.helps?.length && p.topic, `${p.id} has an introduction and a shelf`);
+    if (p.dayTitles) assert.equal(p.dayTitles.length, p.days.length, `${p.id} has one title per day`);
+  }
+  assert.equal(new Set(STARTER_PLANS.map((p) => p.id)).size, STARTER_PLANS.length, 'ids are unique');
+});

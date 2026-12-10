@@ -110,6 +110,7 @@ const shells = [
   ['community/', `Community – ${app}`, 'Verses readers shared, and what they took from them.', false],
   ['plans/', `Bible reading plans – ${app}`, 'Free Bible reading plans: a Gospel in three weeks, Psalms for hard days, the New Testament in 90 days, the whole Bible in a year, and plans readers share.', false],
   ['plans/new/', `New reading plan – ${app}`, 'Make a Bible reading plan and share it.', true],
+  ['admin/', `Review plans – ${app}`, 'Plans waiting for review.', true],
   ['books/', `The Bible: all 66 books – ${app}`, 'Every book of the Old and New Testament. Choose one to start reading.', false],
   ['settings/', `Settings – ${app}`, 'Text size, light or dark, and your name.', true],
   ['signin/', `Sign in – ${app}`, 'Sign in to keep your place, highlights and settings on every device.', true],

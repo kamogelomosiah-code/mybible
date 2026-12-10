@@ -1,13 +1,14 @@
 import { ArrowLeft, ArrowRight, Check, Link2, Share2, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { dayHref, daysText, PlanPicture, ProgressBar } from '../components/PlanParts.tsx';
+import { StatusChip } from '../components/PlansTab.tsx';
 import { IconLink, TopBar } from '../components/ui.tsx';
 import { APP_NAME } from '../config.ts';
 import { STARTER_BY_ID } from '../data/plans.ts';
 import { dayLabel } from '../lib/plan.ts';
 import { deleteSharedPlan, sharePlanLink, usePlan } from '../lib/planApi.ts';
 import { nextDay, setDayDone, startPlan, stopPlan, usePlans } from '../lib/planProgress.ts';
-import { link, navigate, planPath } from '../lib/router.ts';
+import { link, navigate, planPath, profilePath } from '../lib/router.ts';
 import { applySeo, clip } from '../lib/seo.ts';
 
 /** One reading plan: what it is, today's reading, and every day with a tick. */
@@ -87,12 +88,58 @@ export function PlanScreen({ id }: { id: string }) {
     <div className="min-h-dvh pb-16">
       {top}
       <main className="mx-auto max-w-2xl px-5 pt-8 lg:pt-12">
+        {plan.illustration && <PlanPicture name={plan.illustration} className="mb-6 aspect-[16/7] rounded-[28px]" />}
+        {plan.status && plan.status !== 'approved' && (
+          <div className={`mb-5 rounded-3xl p-4 ${plan.status === 'rejected' ? 'bg-[#f9dedc] text-[#410e0b] dark:bg-[#4a2423] dark:text-[#f9dedc]' : 'bg-tonal text-on-tonal'}`}>
+            <StatusChip status={plan.status} />
+            <p className="mt-2 text-sm leading-relaxed">
+              {plan.status === 'pending'
+                ? plan.mine
+                  ? 'Thanks for sharing! Your plan will appear for everyone once it has been checked, usually within a day. You can already follow it yourself.'
+                  : 'This plan is waiting for review. Only you and its author can see it.'
+                : plan.reason
+                  ? `Not approved: ${plan.reason}`
+                  : 'This plan wasn’t approved for everyone. You can still follow it yourself, or make a new one.'}
+            </p>
+          </div>
+        )}
         <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-accent">
           {daysText(total)}
-          {plan.name ? ` · by ${plan.mine ? 'you' : plan.name}` : starter ? ` · from ${APP_NAME}` : ''}
+          {plan.name ? ' · by ' : starter ? ` · from ${APP_NAME}` : ''}
+          {plan.name &&
+            (plan.mine ? (
+              'you'
+            ) : plan.author ? (
+              <a href={link(profilePath(plan.author))} className="hover:underline">
+                {plan.name}
+              </a>
+            ) : (
+              plan.name
+            ))}
         </p>
         <h1 className="text-2xl font-semibold leading-tight tracking-tight sm:text-4xl">{plan.title}</h1>
         {plan.description && <p className="mt-3 text-sm leading-relaxed text-subtle sm:text-base">{plan.description}</p>}
+        {plan.about && (
+          <details className="group mt-5 rounded-3xl bg-card p-5" open={!progress}>
+            <summary className="cursor-pointer list-none font-semibold marker:hidden">
+              About this plan <span className="text-sm font-normal text-muted group-open:hidden">· show</span>
+            </summary>
+            <p className="mt-3 text-[15px] leading-relaxed text-subtle">{plan.about}</p>
+            {plan.helps?.length ? (
+              <>
+                <p className="mt-4 text-sm font-semibold">How it helps</p>
+                <ul className="mt-2 space-y-1.5">
+                  {plan.helps.map((h) => (
+                    <li key={h} className="flex gap-2 text-[15px] leading-relaxed">
+                      <Check size={17} className="mt-1 shrink-0 text-accent" />
+                      {h}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+          </details>
+        )}
         {shared === 'copied' && <p className="mt-3 text-xs font-medium text-accent sm:text-sm">Link copied. Paste it anywhere to share this plan.</p>}
 
         {!progress ? (
@@ -112,6 +159,7 @@ export function PlanScreen({ id }: { id: string }) {
             {today && (
               <div className="mt-5">
                 <p className="text-xs font-semibold uppercase tracking-widest text-accent">Today · Day {today}</p>
+                {plan.dayTitles?.[today - 1] && <p className="mt-1 font-semibold">{plan.dayTitles[today - 1]}</p>}
                 <p className="mt-1 font-serif text-lg sm:text-xl">{dayLabel(plan.days[today - 1])}</p>
                 <div className="mt-4 grid grid-cols-2 gap-2 sm:flex">
                   <a href={dayHref(plan, today)} className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-accent px-5 text-sm font-medium text-on-accent shadow-sm hover:brightness-110 sm:text-base">
@@ -144,8 +192,11 @@ export function PlanScreen({ id }: { id: string }) {
                   {isDone && <Check size={16} strokeWidth={3} />}
                 </button>
                 <a href={dayHref(plan, n)} className="min-w-0 flex-1 py-1">
-                  <span className="block text-xs font-medium text-muted">Day {n}</span>
-                  <span className={`block truncate text-sm sm:text-base ${isDone ? 'text-subtle' : ''}`}>{dayLabel(day)}</span>
+                  <span className="block text-xs font-medium text-muted">
+                    Day {n}
+                    {plan.dayTitles?.[i] ? ` · ${dayLabel(day)}` : ''}
+                  </span>
+                  <span className={`block truncate text-sm sm:text-base ${isDone ? 'text-subtle' : ''}`}>{plan.dayTitles?.[i] || dayLabel(day)}</span>
                 </a>
                 <ArrowRight size={16} className="shrink-0 text-muted" aria-hidden />
               </li>

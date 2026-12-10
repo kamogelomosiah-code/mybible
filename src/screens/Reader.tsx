@@ -1,4 +1,4 @@
-import { BookOpenCheck, ChevronDown, ChevronLeft, ChevronRight, Home } from 'lucide-react';
+import { ArrowRight, BookOpenCheck, ChevronDown, ChevronLeft, ChevronRight, Home, PenLine } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GuideBody, GuideLoading, ReadersNow } from '../components/Guide.tsx';
 import { PlanBanner } from '../components/PlanBanner.tsx';

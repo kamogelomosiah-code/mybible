@@ -1,0 +1,192 @@
+import { ArrowLeft, Check, ShieldCheck, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { daysText, PlanPicture } from '../components/PlanParts.tsx';
+import { IconLink, TopBar } from '../components/ui.tsx';
+import { useMe, refreshMe } from '../lib/me.ts';
+import { dayLabel, type Plan } from '../lib/plan.ts';
+import { pendingPlans, reviewPlan } from '../lib/planApi.ts';
+import { link, profilePath } from '../lib/router.ts';
+import { timeAgo } from '../lib/time.ts';
+import { useAccount } from '../state/account.tsx';
+
+/** The admin's review queue: plans readers shared, waiting to be approved before everyone can see them. */
+export function AdminScreen() {
+  const account = useAccount();
+  const me = useMe();
+  const [plans, setPlans] = useState<Plan[] | null>(null);
+  const [error, setError] = useState('');
+  const [done, setDone] = useState<{ title: string; approved: boolean }[]>([]);
+
+  useEffect(() => {
+    if (!me?.admin) return;
+    let live = true;
+    pendingPlans().then(
+      (p) => live && setPlans(p),
+      (e) => live && setError((e as Error).message),
+    );
+    return () => {
+      live = false;
+    };
+  }, [me?.admin]);
+
+  const decide = async (plan: Plan, approve: boolean, reason: string) => {
+    await reviewPlan(plan.id, approve ? 'approve' : 'reject', reason);
+    refreshMe();
+    setPlans((p) => p?.filter((x) => x.id !== plan.id) ?? null);
+    setDone((d) => [{ title: plan.title, approved: approve }, ...d]);
+  };
+
+  let body;
+  if (!account.ready || (account.user && !me)) body = <div className="h-32 animate-pulse rounded-3xl bg-card" aria-label="Loading" />;
+  else if (!account.user || !me?.admin)
+    body = (
+      <p className="rounded-3xl bg-card px-6 py-10 text-center text-subtle">
+        This page is for the site’s admins.{' '}
+        {!account.user && (
+          <a href={link('/signin')} className="font-medium text-accent underline-offset-2 hover:underline">
+            Sign in
+          </a>
+        )}
+      </p>
+    );
+  else if (error) body = <p className="rounded-3xl bg-card px-6 py-10 text-center text-subtle">{error}</p>;
+  else if (!plans) body = <div className="h-32 animate-pulse rounded-3xl bg-card" aria-label="Loading" />;
+  else
+    body = (
+      <>
+        {done.length > 0 && (
+          <ul className="mb-4 space-y-1 text-sm text-subtle">
+            {done.map((d, i) => (
+              <li key={i} className="flex items-center gap-2">
+                {d.approved ? <Check size={15} className="text-accent" /> : <X size={15} />} {d.title}: {d.approved ? 'approved, now visible to everyone' : 'declined'}
+              </li>
+            ))}
+          </ul>
+        )}
+        {plans.length === 0 ? (
+          <p className="rounded-3xl bg-card px-6 py-10 text-center text-subtle">All caught up. New plans readers share will wait here for you.</p>
+        ) : (
+          <ul className="space-y-4">
+            {plans.map((p) => (
+              <li key={p.id}>
+                <ReviewCard plan={p} onDecide={decide} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </>
+    );
+
+  return (
+    <div className="min-h-dvh pb-16">
+      <TopBar
+        left={
+          <IconLink href={link('/plans')} label="Plans">
+            <ArrowLeft size={22} />
+          </IconLink>
+        }
+        title={<span className="text-base font-semibold">Review plans</span>}
+      />
+      <main className="mx-auto max-w-2xl px-5 pt-8 lg:pt-12">
+        <div className="mb-6 flex items-start gap-3">
+          <ShieldCheck size={24} className="mt-0.5 shrink-0 text-accent" />
+          <p className="text-[15px] leading-relaxed text-subtle">
+            Plans readers share appear for everyone only after you approve them. Check the title, description and readings, then approve or decline. If you decline, say why: the
+            author sees your note.
+          </p>
+        </div>
+        {body}
+      </main>
+    </div>
+  );
+}
+
+function ReviewCard({ plan, onDecide }: { plan: Plan; onDecide: (plan: Plan, approve: boolean, reason: string) => Promise<void> }) {
+  const [declining, setDeclining] = useState(false);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [all, setAll] = useState(false);
+  const go = async (approve: boolean) => {
+    setBusy(true);
+    setError('');
+    try {
+      await onDecide(plan, approve, approve ? '' : reason.trim());
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  const shown = all ? plan.days : plan.days.slice(0, 7);
+  return (
+    <article className="overflow-hidden rounded-3xl bg-card">
+      {plan.illustration && <PlanPicture name={plan.illustration} className="aspect-[16/5]" />}
+      <div className="p-5">
+        <p className="text-xs font-medium text-muted">
+          {daysText(plan.days.length)} · by{' '}
+          {plan.author ? (
+            <a href={link(profilePath(plan.author))} className="hover:underline">
+              {plan.name}
+            </a>
+          ) : (
+            plan.name
+          )}
+          {plan.createdAt ? ` · ${timeAgo(plan.createdAt)}` : ''}
+        </p>
+        <h2 className="mt-1 text-lg font-semibold leading-snug">{plan.title}</h2>
+        {plan.description && <p className="mt-1.5 text-[15px] leading-relaxed text-subtle">{plan.description}</p>}
+        <ol className="mt-4 divide-y divide-line rounded-2xl bg-page">
+          {shown.map((d, i) => (
+            <li key={i} className="flex gap-3 px-4 py-2.5 text-sm">
+              <span className="w-12 shrink-0 text-muted">Day {i + 1}</span>
+              <span className="min-w-0">
+                {plan.dayTitles?.[i] && <span className="block font-medium">{plan.dayTitles[i]}</span>}
+                <span className="block text-subtle">{dayLabel(d)}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+        {plan.days.length > 7 && (
+          <button onClick={() => setAll(!all)} className="mt-2 text-sm font-medium text-accent hover:underline">
+            {all ? 'Show fewer days' : `Show all ${plan.days.length} days`}
+          </button>
+        )}
+        {declining && (
+          <label className="mt-4 block">
+            <span className="mb-1.5 block text-sm font-medium">Why not? The author will see this.</span>
+            <textarea
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              maxLength={300}
+              rows={2}
+              placeholder="e.g. Please add a short description of who it’s for"
+              className="w-full resize-none rounded-2xl border-2 border-line bg-page px-4 py-3 text-base outline-none focus:border-accent"
+            />
+          </label>
+        )}
+        {error && <p className="mt-2 text-sm font-medium text-[#b3261e] dark:text-[#f2b8b5]">{error}</p>}
+        <div className="mt-4 flex flex-wrap gap-2">
+          {declining ? (
+            <>
+              <button onClick={() => go(false)} disabled={busy} className="h-11 rounded-full bg-[#b3261e] px-5 text-sm font-semibold text-white disabled:opacity-60">
+                Decline plan
+              </button>
+              <button onClick={() => setDeclining(false)} className="h-11 rounded-full px-4 text-sm hover:bg-tonal">
+                Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              <button onClick={() => go(true)} disabled={busy} className="inline-flex h-11 items-center gap-1.5 rounded-full bg-accent px-6 text-sm font-semibold text-on-accent shadow-sm disabled:opacity-60">
+                <Check size={17} /> Approve
+              </button>
+              <button onClick={() => setDeclining(true)} className="inline-flex h-11 items-center gap-1.5 rounded-full bg-tonal px-5 text-sm font-medium text-on-tonal">
+                <X size={17} /> Decline
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}

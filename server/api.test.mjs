@@ -16,7 +16,7 @@ before(async () => {
   clock = Date.now();
   const master = createMasterApi({ url: kvUrl, key: 'k', resetPath: '/auth/reset-password' });
   const bibleText = (b, c) => (b === 'PSA' && c === 23 ? ['The LORD is my shepherd; I shall not want.', 'He makes me lie down in green pastures.'] : null);
-  const api = createApi({ master, bibleText, allowedOrigins: ['https://pages.example.org'], ipLimit: 1000, now: () => clock, log: { warn() {}, error() {} } });
+  const api = createApi({ master, bibleText, allowedOrigins: ['https://pages.example.org'], admins: ['Admin@Example.com'], ipLimit: 1000, now: () => clock, log: { warn() {}, error() {} } });
   site = createServer(async (req, res) => {
     if (!(await api(req, res))) res.writeHead(404).end();
   });
@@ -38,6 +38,9 @@ async function call(method, path, body, { token, origin, headers = {} } = {}) {
   return { status: res.status, body: text ? JSON.parse(text) : null, headers: res.headers };
 }
 
+let adminSession = null;
+const adminToken = async () => (adminSession ??= (await signUp('admin@example.com')).token);
+
 let n = 0;
 const fresh = () => `reader${++n}@example.com`;
 const signUp = async (email = fresh(), password = 'correct horse') => {
@@ -46,7 +49,7 @@ const signUp = async (email = fresh(), password = 'correct horse') => {
   return { email, password, token: r.body.token, uid: r.body.user.uid };
 };
 test('health says accounts are on and whether password reset works', async () => {
-  assert.deepEqual((await call('GET', '/api/health')).body, { ok: true, accounts: true, email: true, ai: true, community: true, plans: true, guides: true, presence: true, likes: true });
+  assert.deepEqual((await call('GET', '/api/health')).body, { ok: true, accounts: true, email: true, ai: true, community: true, plans: true, guides: true, presence: true, likes: true, social: true, reviews: true });
 });
 
 test('sign up returns a session; the password itself is never stored by this app', async () => {
@@ -298,12 +301,15 @@ test('community: sharing needs a name (typed now or on the profile), and keeps t
   for (const vulgar of [
     { ...post, note: 'This is fucking awful' },
     { ...post, note: 'This is f.u.c.k' },
-    { ...post, name: 'Bitch' },
   ]) {
-    const rejected = await call('POST', '/api/posts', { ...vulgar, name: vulgar.name || 'Lerato' }, { token: a.token });
+    const rejected = await call('POST', '/api/posts', { ...vulgar, name: 'Lerato Dlamini' }, { token: a.token });
     assert.equal(rejected.status, 400);
-    assert.equal(rejected.body.error.code, 'community/vulgarity');
+    assert.equal(rejected.body.error.code, 'share/not-allowed');
   }
+  assert.equal((await call('POST', '/api/posts', { ...post, name: 'Bitch' }, { token: a.token })).body.error.code, 'share/bad-name');
+  // The Bible's own words are never refused (older translations use words the filter would catch in a note).
+  const kjv = await call('POST', '/api/posts', { ...post, text: 'Thou shalt not commit adultery with a whore.', name: 'Lerato Dlamini' }, { token: a.token });
+  assert.equal(kjv.status, 200, JSON.stringify(kjv.body));
 });
 
 test('plans: anyone reads shared plans; signed-in readers share their own; only they can remove them', async () => {
@@ -317,6 +323,11 @@ test('plans: anyone reads shared plans; signed-in readers share their own; only 
   assert.equal(made.body.plan.name, 'Sipho N.');
   assert.equal(made.body.plan.dayCount, 3);
   assert.deepEqual(made.body.plan.days[1][1], { book: 'PSA', chapter: 121, from: 1, to: 4 });
+  assert.equal(made.body.plan.status, 'pending');
+  assert.ok(!(await call('GET', '/api/plans')).body.plans.some((p) => p.id === id), 'waits for review');
+  assert.equal((await call('GET', `/api/plans/${id}`)).status, 404, 'others can’t open it before review');
+  const admin = await adminToken();
+  assert.equal((await call('POST', `/api/admin/plans/${id}`, { decision: 'approve' }, { token: admin })).status, 200);
   const list = await call('GET', '/api/plans');
   const listed = list.body.plans.find((p) => p.id === id);
   assert.ok(listed);
@@ -420,4 +431,133 @@ test('presence: counts readers of the same book', async () => {
   assert.equal((await beat('reader-two-aaaaaaaaaaaa', null)).body.count, 0);
   assert.equal((await beat('reader-one-aaaaaaaaaaaa', 'EXO')).body.count, 1);
   assert.equal((await beat('short', 'EXO')).status, 400);
+});
+
+test('plan reviews: readers’ plans wait for an admin, who approves or declines them with a reason', async () => {
+  const a = await signUp();
+  const b = await signUp();
+  const admin = await adminToken();
+  const plan = { title: 'Courage', description: 'Five days of courage', name: 'Ayanda Khumalo', days: [[{ book: 'JOS', chapter: 1 }], [{ book: 'PSA', chapter: 27 }]], dayTitles: ['Be strong', ''], illustration: 'david' };
+  const made = (await call('POST', '/api/plans', plan, { token: a.token })).body.plan;
+  assert.equal(made.status, 'pending');
+  assert.deepEqual(made.dayTitles, ['Be strong', '']);
+  assert.equal(made.illustration, 'david');
+  assert.equal((await call('POST', '/api/plans', { ...plan, dayTitles: ['a', 'b', 'c'] }, { token: a.token })).status, 400, 'more titles than days');
+  assert.equal((await call('POST', '/api/plans', { ...plan, illustration: '../x' }, { token: a.token })).body.plan.illustration, undefined);
+
+  // Only admins see the queue and decide.
+  assert.equal((await call('GET', '/api/me', null, { token: b.token })).body.admin, false);
+  const status = (await call('GET', '/api/me', null, { token: admin })).body;
+  assert.equal(status.admin, true);
+  assert.ok(status.pending >= 1);
+  assert.equal((await call('GET', '/api/admin/plans', null, { token: b.token })).status, 403);
+  assert.equal((await call('POST', `/api/admin/plans/${made.id}`, { decision: 'approve' }, { token: b.token })).status, 403);
+  const queue = (await call('GET', '/api/admin/plans', null, { token: admin })).body.plans;
+  const queued = queue.find((p) => p.id === made.id);
+  assert.ok(queued);
+  assert.equal(queued.days.length, 2, 'the admin sees every day before deciding');
+
+  // The author sees it while it waits; nobody else does.
+  assert.equal((await call('GET', `/api/plans/${made.id}`, null, { token: a.token })).body.plan.status, 'pending');
+  assert.equal((await call('GET', `/api/plans/${made.id}`, null, { token: b.token })).status, 404);
+
+  const declined = await call('POST', `/api/admin/plans/${made.id}`, { decision: 'reject', reason: 'Please add a description of each day' }, { token: admin });
+  assert.equal(declined.body.plan.status, 'rejected');
+  const mine = (await call('GET', '/api/plans/mine', null, { token: a.token })).body.plans.find((p) => p.id === made.id);
+  assert.equal(mine.status, 'rejected');
+  assert.equal(mine.reason, 'Please add a description of each day');
+  assert.ok(!(await call('GET', '/api/admin/plans', null, { token: admin })).body.plans.some((p) => p.id === made.id), 'out of the queue');
+  assert.ok(!(await call('GET', '/api/plans')).body.plans.some((p) => p.id === made.id));
+
+  // Changing their mind later is fine.
+  await call('POST', `/api/admin/plans/${made.id}`, { decision: 'approve' }, { token: admin });
+  assert.equal((await call('GET', '/api/plans')).body.plans[0].id, made.id, 'newly approved plans come first');
+  assert.equal((await call('GET', `/api/plans/${made.id}`, null, { token: b.token })).body.plan.status, undefined, 'others don’t see review details');
+
+  // An admin's own plan goes up at once, and an admin can remove anyone's plan.
+  const own = (await call('POST', '/api/plans', { ...plan, name: 'Grace Mokoena' }, { token: admin })).body.plan;
+  assert.equal(own.status, 'approved');
+  assert.ok((await call('GET', '/api/plans')).body.plans.some((p) => p.id === own.id));
+  assert.equal((await call('DELETE', `/api/plans/${made.id}`, null, { token: admin })).status, 200);
+  assert.ok(!(await call('GET', '/api/plans')).body.plans.some((p) => p.id === made.id));
+});
+
+test('plan reviews: plans shared before reviews existed stay up', async () => {
+  const m = createMockMasterApi({ key: 'k2' });
+  const url = await listen(m.server);
+  m.collections.set('bible_plans', new Map([['old1', { id: 'old1', uid: 'u1', name: 'Old R.', title: 'Older plan', days: [[{ book: 'JHN', chapter: 1 }]], createdAt: 5 }]]));
+  const api2 = createApi({ master: createMasterApi({ url, key: 'k2' }), log: { warn() {}, error() {} } });
+  const s2 = createServer(async (req, res) => {
+    if (!(await api2(req, res))) res.writeHead(404).end();
+  });
+  const b2 = await listen(s2);
+  try {
+    const r = await (await fetch(`${b2}/api/plans`)).json();
+    assert.deepEqual(r.plans.map((p) => p.id), ['old1']);
+  } finally {
+    s2.close();
+    m.server.close();
+  }
+});
+
+test('social: comments, saves, follows, profiles and the following feed', async () => {
+  const a = await signUp();
+  const b = await signUp();
+  const reader = { 'x-reader-id': 'reader-abcdefghijklmnop' };
+  const post = { book: 'PSA', chapter: 46, verses: [10], translation: 'BSB', text: 'Be still, and know that I am God.', note: 'My verse this week.', name: 'Naledi Sithole', style: 'sage' };
+  const made = (await call('POST', '/api/posts', post, { token: a.token })).body.post;
+  assert.match(made.author, /^[a-f0-9]{20}$/);
+  assert.equal(made.uid, undefined);
+  assert.equal((await call('GET', '/api/me', null, { token: a.token })).body.author, made.author);
+
+  // Comments: anyone reads, signed-in readers with a name write; vulgar ones are refused.
+  assert.equal((await call('POST', `/api/posts/${made.id}/comments`, { text: 'Amen' })).status, 401);
+  assert.equal((await call('POST', `/api/posts/${made.id}/comments`, { text: 'Amen' }, { token: b.token })).body.error.code, 'share/bad-name');
+  assert.equal((await call('POST', `/api/posts/${made.id}/comments`, { text: 'this is shit', name: 'Sipho Ndlovu' }, { token: b.token })).body.error.code, 'share/not-allowed');
+  const c = await call('POST', `/api/posts/${made.id}/comments`, { text: '  Needed this today. ', name: 'Sipho Ndlovu' }, { token: b.token });
+  assert.equal(c.status, 200, JSON.stringify(c.body));
+  assert.equal(c.body.comment.text, 'Needed this today.');
+  assert.equal(c.body.comment.name, 'Sipho N.');
+  assert.equal(c.body.count, 1);
+  const list = (await call('GET', `/api/posts/${made.id}/comments`)).body.comments;
+  assert.equal(list.length, 1);
+  assert.equal(list[0].mine, false);
+  assert.equal((await call('GET', `/api/posts/${made.id}`)).body.post.comments, 1);
+  // The post's author may remove comments on it; strangers may not.
+  const other = await signUp();
+  assert.equal((await call('DELETE', `/api/posts/${made.id}/comments/${c.body.comment.id}`, null, { token: other.token })).status, 403);
+  assert.equal((await call('GET', `/api/posts/${made.id}/comments`, null, { token: a.token })).body.comments[0].canRemove, true);
+  assert.equal((await call('DELETE', `/api/posts/${made.id}/comments/${c.body.comment.id}`, null, { token: a.token })).body.count, 0);
+
+  // Saves belong to the reader (a browser id works too) and make their own feed.
+  assert.equal((await call('POST', `/api/posts/${made.id}/save`, { saved: true }, { headers: reader })).body.saved, true);
+  const saved = (await call('GET', '/api/posts?feed=saved', null, { headers: reader })).body.posts;
+  assert.deepEqual(saved.map((p) => p.id), [made.id]);
+  assert.equal(saved[0].saved, true);
+  await call('POST', `/api/posts/${made.id}/save`, { saved: false }, { headers: reader });
+  assert.equal((await call('GET', '/api/posts?feed=saved', null, { headers: reader })).body.posts.length, 0);
+
+  // Profiles and follows.
+  const profile = (await call('GET', `/api/users/${made.author}`, null, { headers: reader })).body;
+  assert.equal(profile.profile.name, 'Naledi S.');
+  assert.equal(profile.profile.posts, 1);
+  assert.equal(profile.profile.followed, false);
+  assert.deepEqual(profile.posts.map((p) => p.id), [made.id]);
+  assert.equal((await call('GET', '/api/users/0000000000aaaaaaaaaa')).status, 404);
+  assert.equal((await call('POST', `/api/users/${made.author}/follow`, { follow: true }, { token: a.token })).body.error.code, 'follow/self');
+  const f = await call('POST', `/api/users/${made.author}/follow`, { follow: true }, { headers: reader });
+  assert.deepEqual(f.body, { followed: true, followers: 1 });
+  assert.equal((await call('POST', `/api/users/${made.author}/follow`, { follow: true }, { headers: reader })).body.followers, 1, 'following twice counts once');
+  const feed = (await call('GET', '/api/posts?feed=following', null, { headers: reader })).body.posts;
+  assert.deepEqual(feed.map((p) => p.id), [made.id]);
+  assert.equal((await call('GET', '/api/posts?feed=following', null, { token: b.token })).body.posts.length, 0);
+
+  // A bio shows on the profile; a rude one is refused.
+  assert.equal((await call('PUT', '/api/profile', { bio: 'Learning to be still.' }, { token: a.token })).status, 200);
+  assert.equal((await call('GET', `/api/users/${made.author}`)).body.profile.bio, 'Learning to be still.');
+  assert.equal((await call('PUT', '/api/profile', { bio: 'shit happens' }, { token: a.token })).status, 400);
+
+  // Admins can remove any post.
+  assert.equal((await call('DELETE', `/api/posts/${made.id}`, null, { token: await adminToken() })).status, 200);
+  assert.equal((await call('GET', `/api/users/${made.author}`)).body.profile.posts, 0);
 });

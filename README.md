@@ -111,3 +111,9 @@ server.mjs, server/            site + accounts API (passes sign-in and saved dat
 AI explanations, selected-verse translations and the shared daily verse selection run through the server (`/api/ai/explain` and `/api/verse-of-day`); provider keys stay on the server. Configure `MASTERAPI_URL` and `MASTERAPI_KEY`, and optionally `OPENROUTER_API_KEY` or `GEMINI_API_KEY`, as described above. The static reader still works without the AI service and uses the bundled daily-verse fallback. AI-selected daily verses are stored in the shared MasterAPI key/value store so readers on that server see the same choice.
 
 The NET Bible is not included: the bundled catalog is restricted to public-domain or openly licensed texts. Add another translation only after confirming that its licence permits distributing the full text with this app.
+
+## Community and shared plans
+
+The community works like a simple photo feed for verses: readers like, comment on, save and share posts, follow each other, and have a profile page (`/u/<id>`) with everything they shared. Liking, saving and following need no account (they belong to the browser until someone signs in); posting, commenting and sharing a plan need an account with a real name.
+
+Plans readers share wait for review before anyone else can see them. Set `ADMIN_EMAILS` on the server (comma separated) to the accounts that review them; those people see **Review shared plans** on the Plans tab (`/admin`), can approve or decline with a note to the author, and can remove any post, comment or plan. Plans shared before reviews existed stay up.

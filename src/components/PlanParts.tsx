@@ -49,9 +49,9 @@ export function ActivePlanCard({ plan, progress, day }: { plan: Plan; progress: 
 /** A plan in a list. */
 export function PlanTile({ plan, byline }: { plan: PlanSummary; byline?: string }) {
   return (
-    <a href={link(planPath(plan.id))} className="flex h-full flex-col overflow-hidden rounded-3xl bg-card transition hover:bg-tonal/60 active:scale-[0.99]">
-      <PlanPicture name={plan.illustration} className="aspect-[16/6]" />
-      <div className="flex flex-1 flex-col p-5">
+    <a href={link(planPath(plan.id))} className="flex h-full overflow-hidden rounded-3xl bg-card transition hover:bg-tonal/60 active:scale-[0.99] sm:flex-col">
+      {plan.illustration && <PlanPicture name={plan.illustration} className="w-28 shrink-0 self-stretch min-[400px]:w-32 sm:aspect-[16/6] sm:w-full" />}
+      <div className="flex min-w-0 flex-1 flex-col p-4 sm:p-5">
         <p className="font-semibold leading-snug">{plan.title}</p>
         {plan.description && <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-subtle">{plan.description}</p>}
         <p className="mt-auto flex items-center gap-1.5 pt-3 text-xs font-medium text-muted">
