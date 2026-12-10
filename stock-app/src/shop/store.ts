@@ -263,7 +263,7 @@ export async function syncNow(): Promise<void> {
   busy = true;
   setSync('syncing');
   try {
-    const r = await authFetch('/api/state');
+    const r = await authFetch('api/state');
     if (r.status === 503) { shared = false; setSync('local'); return; }
     if (!r.ok) throw new Error();
     const remote = (await r.json()).state;
@@ -271,7 +271,7 @@ export async function syncNow(): Promise<void> {
     // Send ours when something changed here, or when nothing is shared yet (or it is still the old format).
     const dirty = localStorage.getItem(DIRTY) === '1' || !isShopState(remote);
     if (dirty) {
-      const p = await authFetch('/api/state', { method: 'PUT', body: JSON.stringify({ state, at: now() }) });
+      const p = await authFetch('api/state', { method: 'PUT', body: JSON.stringify({ state, at: now() }) });
       if (!p.ok) throw new Error();
       const body = await p.json().catch(() => ({}));
       if (body.state) adopt(body.state);

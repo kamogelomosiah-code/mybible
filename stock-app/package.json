@@ -9,7 +9,8 @@
     "start": "node dist/server.cjs",
     "preview": "vite preview",
     "clean": "rm -rf dist",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "build:embedded": "vite build --outDir ../dist/stock --emptyOutDir && esbuild api.ts --bundle --platform=node --format=cjs --outfile=../build/stock-api.cjs --log-level=warning"
   },
   "dependencies": {
     "@google/genai": "^1.29.0",

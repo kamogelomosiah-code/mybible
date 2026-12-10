@@ -25,7 +25,7 @@ export type LoginUser = { id: string; name: string; email: string; role: 'Admin'
 export async function login(role: 'Admin' | 'Staff', passcode: string): Promise<LoginUser> {
   let res: Response;
   try {
-    res = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role, passcode }) });
+    res = await fetch('api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role, passcode }) });
   } catch {
     throw new Error("Can't reach the server. Check your connection and try again.");
   }

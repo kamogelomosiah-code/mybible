@@ -28,7 +28,7 @@ function Gate() {
     window.addEventListener('uj_unauthorized', out);
     return () => window.removeEventListener('uj_unauthorized', out);
   }, []);
-  useEffect(() => { if (user) authFetch('/api/me').catch(() => {}); }, [user]);
+  useEffect(() => { if (user) authFetch('api/me').catch(() => {}); }, [user]);
   if (!user) return <SignIn onIn={(u) => { localStorage.setItem('uj_user', JSON.stringify(u)); setUser(u); }} />;
   return <Shell user={user} onSignOut={() => { logout(); setUser(null); }} />;
 }

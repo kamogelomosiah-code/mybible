@@ -3,7 +3,7 @@
 A simple, clean Bible reader. Open it, see a greeting and a verse of the day, then go straight into the Bible and carry on where you left off.
 No ads, no clutter. (The name is a placeholder: set `VITE_APP_NAME` to change it.)
 
-The old **Stock & Sell** shop app is kept, unchanged, in [`archive/stock-app/`](archive/stock-app/).
+The **Stock & Sell** stock manager lives in [`stock-app/`](stock-app/) and is served by the same server at **`/stock`** (for example `https://<your-render-site>.onrender.com/stock`).
 
 ## What it does (version 1)
 
@@ -37,13 +37,28 @@ Without settings the site is a plain reader. Accounts need the small server in `
 sign-up, sign-in, saved data and email codes. Follow **[docs/ACCOUNTS-SETUP.md](docs/ACCOUNTS-SETUP.md)**: set `MASTERAPI_URL` and `MASTERAPI_KEY` on Render
 (and `MASTERAPI_RESET_PATH` to turn on Forgot password).
 
+## Stock manager at /stock
+
+`npm run build` also builds `stock-app/` into `dist/stock/` (its pages) and `build/stock-api.cjs` (its API), and `npm start` serves them at
+`/stock` and `/stock/api/*`. On Render, add these environment variables:
+
+| Variable | |
+| --- | --- |
+| `ADMIN_PASSCODE` | Owner passcode. **Required**: nobody can sign in to the stock manager without it (the demo passcodes never work on the live site) |
+| `OWNER_PASSCODE` | Staff passcode (optional) |
+| `SESSION_SECRET` | A long random value, so people stay signed in when Render restarts |
+| `GEMINI_API_KEY` | Optional fallback AI |
+
+It shares `MASTERAPI_URL` / `MASTERAPI_KEY` with the reader: with them set, every phone sees the same shop. GitHub Pages has no server, so it
+leaves the stock manager out (`SKIP_STOCK=1` in the workflow). To work on the stock app alone: `cd stock-app && npm install && npm run dev`.
+
 ## Hosting
 
 The site is static files, so any host works. This repository is set up for:
 
 - **GitHub Pages:** `.github/workflows/deploy.yml` builds and publishes to the `gh-pages` branch on every push to `main`
   (https://kamogelomosiah-code.github.io/UJStockManager/). It has no server, so set the `VITE_API_URL` variable to your Render address if you want accounts there.
-- **Render (web service):** build `npm install && npm run build`, start `npm start`. `server.mjs` serves `dist/` and the accounts API.
+- **Render (web service):** build `npm install && npm run build`, start `npm start`. `server.mjs` serves `dist/`, the accounts API and the stock manager at `/stock`.
 
 All pages use `#/…` addresses (for example `#/read/JHN/3/16`), so no server rules are needed anywhere.
 

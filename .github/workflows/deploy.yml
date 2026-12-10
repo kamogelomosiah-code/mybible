@@ -24,6 +24,7 @@ jobs:
     env:
       VITE_APP_NAME: ${{ vars.VITE_APP_NAME }}
       VITE_API_URL: ${{ vars.VITE_API_URL }}
+      SKIP_STOCK: '1' # the stock manager needs its server, so it is only on Render (at /stock)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

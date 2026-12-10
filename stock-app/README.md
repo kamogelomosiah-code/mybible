@@ -1,7 +1,8 @@
 # Stock & Sell
 
 A phone-first stock manager and till (mini point of sale) for any small shop: spaza, boutique, hardware,
-cafeteria, pharmacy counter. React + Vite on the front end, Express on the server. The full UI plan is in
+cafeteria, pharmacy counter. React + Vite on the front end, Express on the server.
+On Render it is served by the main site's server at **`/stock`** (settings in the [main README](../README.md#stock-manager-at-stock)). The full UI plan is in
 [docs/UI-PLAN.md](docs/UI-PLAN.md).
 
 ## What it does (3 Dec 2026)
@@ -47,6 +48,7 @@ Other scripts: `npm run lint` (type check), `npm run build`, `npm start` (runs t
 ```
 src/components/   screens (Dashboard, InventoryList, Scanner, Orders, StockHistory, CopilotView, …)
 src/inventoryEngine.ts   stock logic and browser storage
-server.ts         Express server: sign-in (/api/login), shared stock (/api/state) and AI (/api/gemini/*). The keys stay here
+api.ts            The API (sign-in, shared stock, AI) as an Express app, mounted at /stock/api by ../server.mjs
+server.ts         Runs it alone for development: sign-in (/api/login), shared stock (/api/state) and AI (/api/gemini/*). The keys stay here
 src/lib/cloudSync.ts   keeps the stock the same on every device
 ```

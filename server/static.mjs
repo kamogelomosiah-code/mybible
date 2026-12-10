@@ -40,8 +40,9 @@ export function createStatic(root) {
       res.writeHead(405, { Allow: 'GET, HEAD' }).end();
       return;
     }
-    // Unknown paths get the app itself; it reads its place from the #/... part of the address.
-    const found = fileFor(req.url || '/') || fileFor('/index.html');
+    // Unknown paths get the app itself (the stock app under /stock/); the reader reads its place from the #/... part of the address.
+    const url = req.url || '/';
+    const found = fileFor(url) || (url.startsWith('/stock/') && fileFor('/stock/index.html')) || fileFor('/index.html');
     if (!found) {
       res.writeHead(500, { 'Content-Type': 'text/plain' }).end('dist/ is missing: run npm run build first.');
       return;
