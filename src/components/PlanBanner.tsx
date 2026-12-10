@@ -34,7 +34,7 @@ export function PlanBanner({ book, chapter }: { book: string; chapter: number })
         ) : (
           <>
             <p className="mt-1 text-sm opacity-90">You finished {justDone.title}. Well done!</p>
-            <a href={link('/plans')} className="mt-3 inline-flex h-10 items-center gap-1 rounded-full px-4 text-sm font-medium hover:bg-page/40">
+            <a href={link('/explore')} className="mt-3 inline-flex h-10 items-center gap-1 rounded-full px-4 text-sm font-medium hover:bg-page/40">
               Find another plan <ArrowRight size={15} />
             </a>
           </>

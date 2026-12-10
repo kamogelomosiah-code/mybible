@@ -14,6 +14,8 @@ const env = {
   MASTERAPI_KEY: 'dev-key',
   MASTERAPI_RESET_PATH: '/auth/reset-password',
   PORT: '3001',
+  // Sign up as admin@example.com to try reviewing plans.
+  ADMIN_EMAILS: 'admin@example.com',
 };
 const run = (cmd, args, extra = {}) => spawn(cmd, args, { stdio: 'inherit', env: { ...env, ...extra } });
 const api = run('node', ['server.mjs']);

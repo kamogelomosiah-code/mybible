@@ -7,9 +7,9 @@
 //   OPENROUTER_MODEL               optional OpenRouter model id; defaults to openai/gpt-4o-mini (see server/openrouter.mjs)
 //   GEMINI_API_KEY, GEMINI_MODEL   Google Gemini instead, used only when OPENROUTER_API_KEY is not set
 //   (with neither key, AI Explain uses MasterAPI's own AI)
+//   ADMIN_EMAILS                   who reviews the plans readers share (and can remove any post or comment), comma separated
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createApi } from './server/api.mjs';
 import { createGemini } from './server/gemini.mjs';
@@ -56,6 +56,8 @@ if (env.MASTERAPI_URL && env.MASTERAPI_KEY) {
   api = createApi({
     master,
     dailyVerses,
+    bibleText,
+    admins: (env.ADMIN_EMAILS || '').split(',').map((s) => s.trim()).filter(Boolean),
     ...(ai ? { ai } : {}),
     allowedOrigins: (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
     trustProxy: Boolean(env.RENDER) || env.TRUST_PROXY === '1',

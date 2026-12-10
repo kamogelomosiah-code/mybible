@@ -1,20 +1,26 @@
-import { Plus } from 'lucide-react';
+import { ArrowRight, Clock, PenLine, Plus, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { ARTICLES } from '../data/explore.ts';
 import { STARTER_PLANS } from '../data/plans.ts';
-import { summarize, type PlanSummary } from '../lib/plan.ts';
-import { activePlans, listSharedPlans, onPlansChange, useSharedPlansAvailable } from '../lib/planApi.ts';
+import { ArticleCard } from '../screens/ArticleScreen.tsx';
+import { useMe } from '../lib/me.ts';
+import { PLAN_TOPICS, summarize, type PlanSummary, type PlanTopic } from '../lib/plan.ts';
+import { activePlans, listSharedPlans, myPlans, onPlansChange, useSharedPlansAvailable } from '../lib/planApi.ts';
 import { usePlans } from '../lib/planProgress.ts';
-import { link } from '../lib/router.ts';
+import { link, planPath } from '../lib/router.ts';
 import { useAccount } from '../state/account.tsx';
-import { ActivePlanCard, PlanTile } from './PlanParts.tsx';
+import { ActivePlanCard, daysText, PlanPicture, PlanTile } from './PlanParts.tsx';
 
-/** The Plans tab on the home page: plans in progress, starter plans, and plans readers shared. */
+/** The Plans tab on the home page: plans in progress, starter plans by theme, and plans readers made (once approved). */
 export function PlansTab() {
   const progress = usePlans();
   const active = activePlans(progress.items);
   const shared = useSharedPlansAvailable();
   const account = useAccount();
+  const me = useMe();
+  const [topic, setTopic] = useState<PlanTopic | 'all'>('all');
   const [plans, setPlans] = useState<PlanSummary[] | null>(null);
+  const [mine, setMine] = useState<PlanSummary[]>([]);
   const [more, setMore] = useState(false);
   const [page, setPage] = useState(1);
   const [error, setError] = useState('');
@@ -30,16 +36,39 @@ export function PlansTab() {
       setError((e as Error).message);
     }
   }, []);
+  const loadMine = useCallback(() => {
+    if (account.user) myPlans().then(setMine, () => setMine([]));
+    else setMine([]);
+  }, [account.user]);
 
   useEffect(() => {
     if (shared) void load();
   }, [shared, load, account.user?.uid]);
-  useEffect(() => onPlansChange(() => void load()), [load]);
+  useEffect(() => {
+    if (shared) loadMine();
+  }, [shared, loadMine]);
+  useEffect(() => onPlansChange(() => (void load(), loadMine())), [load, loadMine]);
 
   const following = new Set(Object.keys(progress.items));
+  const starters = STARTER_PLANS.filter((p) => !following.has(p.id) && (topic === 'all' || p.topic === topic));
+  const featured = topic === 'all' ? STARTER_PLANS.find((p) => p.id === 'big-story-14' && !following.has(p.id)) : undefined;
+  const waiting = mine.filter((p) => p.status !== 'approved');
+
+  const chip = (on: boolean) => `h-9 shrink-0 rounded-full px-4 text-sm font-medium transition ${on ? 'bg-ink text-page' : 'bg-card text-subtle hover:bg-tonal'}`;
 
   return (
-    <div className="space-y-9">
+    <div className="space-y-10">
+      {me?.admin && (
+        <a href={link('/admin')} className="flex items-center gap-3 rounded-3xl bg-tonal px-5 py-4 text-on-tonal transition hover:brightness-95">
+          <ShieldCheck size={22} className="shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">Review shared plans</span>
+            <span className="block text-sm opacity-80">{me.pending ? `${me.pending} waiting for your approval` : 'Nothing waiting right now'}</span>
+          </span>
+          <ArrowRight size={18} className="shrink-0" />
+        </a>
+      )}
+
       {active.length > 0 && (
         <section>
           <h2 className="mb-3 text-xl font-semibold">Your plans</h2>
@@ -52,23 +81,61 @@ export function PlansTab() {
       )}
 
       <section>
-        <h2 className="mb-1 text-xl font-semibold">Start a plan</h2>
-        <p className="mb-4 text-sm text-subtle">A little each day. Your progress stays on this device{account.user ? ' and your account' : ''}.</p>
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {STARTER_PLANS.filter((p) => !following.has(p.id)).map((p) => (
-            <li key={p.id}>
-              <PlanTile plan={summarize(p)} />
+        <h2 className="mb-1 text-xl font-semibold">Read and reflect</h2>
+        <p className="mb-4 text-sm text-subtle">Short reads to help you find your way around the Bible.</p>
+        <ul className="-mx-5 flex gap-3 overflow-x-auto px-5 pb-2 lg:mx-0 lg:px-0">
+          {ARTICLES.map((a) => (
+            <li key={a.slug} className="shrink-0">
+              <ArticleCard article={a} wide />
             </li>
           ))}
         </ul>
       </section>
 
+      <section>
+        <h2 className="mb-1 text-xl font-semibold">Reading plans</h2>
+        <p className="mb-4 text-sm text-subtle">A little each day, with a short guide to every reading. Your progress stays on this device{account.user ? ' and your account' : ''}.</p>
+        <div role="tablist" aria-label="Themes" className="-mx-1 mb-4 flex gap-1.5 overflow-x-auto px-1 pb-1">
+          <button role="tab" aria-selected={topic === 'all'} onClick={() => setTopic('all')} className={chip(topic === 'all')}>
+            All
+          </button>
+          {PLAN_TOPICS.map((t) => (
+            <button key={t.id} role="tab" aria-selected={topic === t.id} onClick={() => setTopic(t.id)} className={chip(topic === t.id)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+        {featured && (
+          <a href={link(planPath(featured.id))} className="mb-3 block overflow-hidden rounded-[28px] bg-card transition hover:bg-tonal/60 sm:flex">
+            <PlanPicture name={featured.illustration} className="aspect-[16/7] sm:aspect-auto sm:w-1/2" />
+            <div className="p-5 sm:flex sm:w-1/2 sm:flex-col sm:justify-center sm:p-7">
+              <p className="text-xs font-semibold uppercase tracking-widest text-accent">New here? Start with this</p>
+              <p className="mt-1.5 text-lg font-semibold leading-snug">{featured.title}</p>
+              <p className="mt-1.5 text-sm leading-relaxed text-subtle">{featured.description}</p>
+              <span className="mt-4 inline-flex h-10 w-fit items-center gap-1 rounded-full bg-accent px-4 text-sm font-semibold text-on-accent">
+                Take a look <ArrowRight size={15} />
+              </span>
+            </div>
+          </a>
+        )}
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {starters
+            .filter((p) => p !== featured)
+            .map((p) => (
+              <li key={p.id}>
+                <PlanTile plan={summarize(p)} />
+              </li>
+            ))}
+        </ul>
+        {starters.length === 0 && <p className="rounded-3xl bg-card px-6 py-8 text-center text-subtle">You’re following every plan in this group.</p>}
+      </section>
+
       {shared !== false && (
         <section>
           <div className="mb-4 flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-xl font-semibold">Shared by readers</h2>
-              <p className="text-sm text-subtle">Plans other readers made.</p>
+            <div className="min-w-0">
+              <h2 className="text-xl font-semibold">From the community</h2>
+              <p className="text-sm text-subtle">Plans readers made, checked before they appear here.</p>
             </div>
             <a
               href={link('/plans/new')}
@@ -78,6 +145,26 @@ export function PlansTab() {
               New plan
             </a>
           </div>
+
+          {waiting.length > 0 && (
+            <div className="mb-4 rounded-3xl bg-card p-4">
+              <p className="mb-2 px-1 text-sm font-semibold">Plans you shared</p>
+              <ul className="divide-y divide-line">
+                {waiting.map((p) => (
+                  <li key={p.id}>
+                    <a href={link(planPath(p.id))} className="flex items-center gap-3 px-1 py-2.5">
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">{p.title}</span>
+                        <span className="block truncate text-xs text-muted">{p.status === 'rejected' ? p.reason || 'Not approved. Open it to see why.' : `${daysText(p.dayCount)} · usually checked within a day`}</span>
+                      </span>
+                      <StatusChip status={p.status} />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {error ? (
             <div className="rounded-2xl bg-card p-4 text-center">
               <p className="mb-3">{error}</p>
@@ -92,7 +179,11 @@ export function PlansTab() {
               ))}
             </div>
           ) : plans.length === 0 ? (
-            <p className="rounded-3xl bg-card px-6 py-8 text-center text-subtle">No shared plans yet. Make the first one and share it with friends.</p>
+            <a href={link('/plans/new')} className="flex flex-col items-center rounded-3xl bg-card px-6 py-8 text-center transition hover:bg-tonal/60">
+              <PenLine size={22} className="mb-2 text-accent" />
+              <span className="font-semibold">Make the first one</span>
+              <span className="mt-1 text-sm text-subtle">Pick the passages, give each day a title, and share it. We check every plan before it goes up.</span>
+            </a>
           ) : (
             <ul className="grid gap-3 sm:grid-cols-2">
               {plans.map((p) => (
@@ -112,5 +203,21 @@ export function PlansTab() {
         </section>
       )}
     </div>
+  );
+}
+
+export function StatusChip({ status }: { status?: PlanSummary['status'] }) {
+  if (!status) return null;
+  const look =
+    status === 'approved'
+      ? 'bg-[#dcefd9] text-[#1f4d23] dark:bg-[#23402a] dark:text-[#cfe9cf]'
+      : status === 'rejected'
+        ? 'bg-[#f9dedc] text-[#8c1d18] dark:bg-[#4a2423] dark:text-[#f2b8b5]'
+        : 'bg-tonal text-on-tonal';
+  return (
+    <span className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-semibold ${look}`}>
+      {status === 'pending' && <Clock size={12} />}
+      {status === 'approved' ? 'Approved' : status === 'rejected' ? 'Not approved' : 'Waiting for review'}
+    </span>
   );
 }

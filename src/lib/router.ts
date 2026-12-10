@@ -8,6 +8,12 @@ export type Route =
   | { name: 'planDay'; id: string; day: number }
   | { name: 'post'; id: string }
   | { name: 'newPlan' }
+  | { name: 'profile'; id: string }
+  | { name: 'article'; slug: string }
+  | { name: 'groups' }
+  | { name: 'newGroup' }
+  | { name: 'group'; id: string }
+  | { name: 'admin' }
   | { name: 'signin' }
   | { name: 'signup' }
   | { name: 'reset'; email: string }
@@ -36,6 +42,17 @@ export function parseRoute(hash: string): Route {
     }
     return { name: 'home', tab: 'plans' };
   }
+  if (a === 'explore') {
+    if (b && /^[a-z0-9-]{1,80}$/.test(b)) return { name: 'article', slug: b };
+    return { name: 'home', tab: 'plans' };
+  }
+  if (a === 'groups') {
+    if (b === 'new') return { name: 'newGroup' };
+    if (b && /^[A-Za-z0-9_-]{1,64}$/.test(b)) return { name: 'group', id: b };
+    return { name: 'groups' };
+  }
+  if (a === 'u' && b && /^[a-f0-9]{20}$/.test(b)) return { name: 'profile', id: b };
+  if (a === 'admin') return { name: 'admin' };
   if (a === 'signin') return { name: 'signin' };
   if (a === 'signup') return { name: 'signup' };
   if (a === 'settings') return { name: 'settings' };
@@ -54,6 +71,9 @@ export function parseRoute(hash: string): Route {
 export const planPath = (id: string) => `/plans/${id}`;
 export const planDayPath = (id: string, day: number) => `/plans/${id}/day/${day}`;
 export const postPath = (id: string) => `/community/${id}`;
+export const profilePath = (id: string) => `/u/${id}`;
+export const articlePath = (slug: string) => `/explore/${slug}`;
+export const groupPath = (id: string) => `/groups/${id}`;
 
 export function readPath(book: string, chapter: number, verse?: number): string {
   return `/read/${book}/${chapter}${verse && verse > 1 ? `/${verse}` : ''}`;

@@ -21,11 +21,29 @@ export interface Plan {
   dayTitles?: string[];
   /** A picture in public/illustrations/<name>.svg. */
   illustration?: string;
-  /** Who made it (community plans). */
+  /** Which shelf a starter plan sits on. */
+  topic?: PlanTopic;
+  /** How a creative plan reads Scripture: "Word journey", "Promise and fulfilment"… */
+  format?: string;
+  /** Who made it (community plans), and their public profile id. */
   name?: string;
+  author?: string;
   mine?: boolean;
   createdAt?: number;
+  /** Plans readers share wait for review; only the author and admins see this. */
+  status?: PlanStatus;
+  reason?: string;
 }
+
+export type PlanTopic = 'creative' | 'story' | 'life' | 'book' | 'big';
+export type PlanStatus = 'pending' | 'approved' | 'rejected';
+export const PLAN_TOPICS: { id: PlanTopic; label: string }[] = [
+  { id: 'creative', label: 'New ways to read' },
+  { id: 'story', label: 'Stories' },
+  { id: 'life', label: 'For everyday life' },
+  { id: 'book', label: 'Whole books' },
+  { id: 'big', label: 'The big picture' },
+];
 
 /** A plan in a list, without its days. */
 export interface PlanSummary {
@@ -34,9 +52,14 @@ export interface PlanSummary {
   description: string;
   dayCount: number;
   illustration?: string;
+  topic?: PlanTopic;
+  format?: string;
   name?: string;
+  author?: string;
   mine?: boolean;
   createdAt?: number;
+  status?: PlanStatus;
+  reason?: string;
 }
 
 export const summarize = (p: Plan): PlanSummary => ({
@@ -45,6 +68,8 @@ export const summarize = (p: Plan): PlanSummary => ({
   description: p.description,
   dayCount: p.days.length,
   illustration: p.illustration,
+  topic: p.topic,
+  format: p.format,
   name: p.name,
   mine: p.mine,
   createdAt: p.createdAt,
@@ -102,7 +127,7 @@ export const BOOK_GROUPS: { id: string; label: string; books: string[] }[] = [
 ];
 
 /** Plan limits, the same on the server. */
-export const PLAN_LIMITS = { title: 80, description: 400, days: 400, readingsPerDay: 30, readings: 1500 };
+export const PLAN_LIMITS = { title: 80, description: 400, days: 400, readingsPerDay: 30, readings: 1500, dayTitle: 80 };
 
 /** Checks a plan from the server or the builder; returns null if anything is off. */
 export function cleanDays(input: unknown): Reading[][] | null {
@@ -131,3 +156,9 @@ export function cleanDays(input: unknown): Reading[][] | null {
   }
   return days;
 }
+
+/** Pictures a plan may use (public/illustrations/<name>.svg); the same list as the server's. */
+export const PLAN_PICTURES = [
+  'john', 'joseph', 'ruth', 'jonah', 'david', 'easter', 'psalms', 'sermon', 'mark', 'genesis', 'romans', 'proverbs', 'new-testament', 'whole-bible',
+  'peace', 'prayer', 'forgiveness', 'love', 'big-story', 'parables', 'moses', 'elijah', 'esther', 'daniel', 'acts', 'philippians', 'james',
+];
