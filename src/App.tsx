@@ -6,7 +6,9 @@ import { useRoute } from './lib/router.ts';
 import { Auth } from './screens/Auth.tsx';
 import { ResetPassword } from './screens/ResetPassword.tsx';
 import { Books } from './screens/Books.tsx';
+import { Community } from './screens/Community.tsx';
 import { Home } from './screens/Home.tsx';
+import { PlanScreen } from './screens/Plan.tsx';
 import { Reader } from './screens/Reader.tsx';
 import { SettingsScreen } from './screens/Settings.tsx';
 import { AccountProvider } from './state/account.tsx';
@@ -25,15 +27,22 @@ export default function App() {
   }, [prefs.theme, prefs.textSize]);
 
   const title =
-    route.name === 'read' ? `${BOOK_BY_CODE[route.book].name} ${route.chapter} · ${APP_NAME}` : route.name === 'home' ? APP_NAME : `${APP_NAME}`;
+    route.name === 'read'
+      ? `${BOOK_BY_CODE[route.book].name} ${route.chapter} · ${APP_NAME}`
+      : route.name === 'plan'
+        ? `${BOOK_BY_CODE[route.book].name} ${route.chapter} plan · ${APP_NAME}`
+        : route.name === 'community'
+          ? `Community · ${APP_NAME}`
+          : APP_NAME;
   useEffect(() => {
     document.title = title;
   }, [title]);
 
   // A new page starts at the top (the reader places itself).
+  const pageKey = route.name === 'books' ? route.book : route.name === 'plan' ? `${route.book}${route.chapter}/${route.lesson ?? ''}` : '';
   useEffect(() => {
     if (route.name !== 'read') window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [route.name, route.name === 'books' ? route.book : '']);
+  }, [route.name, pageKey]);
 
   let screen;
   switch (route.name) {
@@ -52,6 +61,12 @@ export default function App() {
       break;
     case 'settings':
       screen = <SettingsScreen />;
+      break;
+    case 'community':
+      screen = <Community />;
+      break;
+    case 'plan':
+      screen = <PlanScreen book={route.book} chapter={route.chapter} lesson={route.lesson} />;
       break;
     default:
       screen = <Home />;

@@ -13,9 +13,11 @@ The **Stock & Sell** stock manager lives in [`stock-app/`](stock-app/) and is se
 | **Bible reader** | Old / New Testament book list, chapter grid, the full chapter with small verse numbers, Previous / Next (carries on across books), tap the title to go back to the books |
 | **Save my place** | Remembers book, chapter and the verse at the top of the screen. Saved on the device at once (works offline and without an account); synced to the account at most every 4 seconds when signed in |
 | **Accounts** | Sign up, sign in, sign out and "Forgot password?" with email and password (stored in MasterAPI through this site's server; verification email on sign-up when email is set up). Optional: reading never needs one |
+| **Reading plans** | Every chapter (all 1,189) has a plan built from its own text: a "how to read this chapter" guide for its kind of writing (story, law, poetry, wisdom, prophecy, gospel, letter, vision), the chapter split into short lessons at the end of a sentence, and for each lesson the passage, three questions, a note box and a prayer. **Start plan** walks through the lessons; progress and notes are kept on the device. Open any chapter and tap the checklist icon, or go to `#/plan/JHN/3` |
+| **Community** | `#/community`: everyone reads the same chapter each day (worked out from the date, so no server is needed), a share link to invite someone, this week's chapters with what you have read, your streak, and a simple guide for reading with a group |
 | **Settings** | Text size (small / medium / large), light or dark, first name. Synced when signed in |
 
-Not in version 1 (the spec's "later" list): bookmarks, highlights, search, reading plans, more translations in the app, reminders, sharing as an image. AI features come after that.
+Not in version 1 (the spec's "later" list): bookmarks, highlights, search, more translations in the app, reminders, sharing as an image. AI features come after that.
 
 ## Run it
 
@@ -82,7 +84,7 @@ Popular modern translations (NIV, ESV, NLT, NKJV) and most South African languag
 src/
   App.tsx, main.tsx          page chrome, theme, which screen is showing
   config.ts                  app name, translation, accounts API address (from VITE_* variables)
-  screens/                   Home, Books (list + chapter grid), Reader, Settings, Auth
+  screens/                   Home, Books (list + chapter grid), Reader, Plan, Community, Settings, Auth
   state/account.tsx          signed-in user; starts syncing while signed in
   cloud/                     api.ts (talks to the accounts server), memory.ts (demo only), errors.ts
   lib/
@@ -90,6 +92,9 @@ src/
     place.ts, prefs.ts       saved place and settings (localStorage)
     sync.ts, syncRunner.ts   which copy wins, and when changes are sent to the account
     daily.ts                 greeting, day of year, picking the verse and picture
+    plans.ts                 builds a chapter's reading plan (lessons, time, prompts); genres in data/genres.ts
+    planProgress.ts          plan progress, notes and reading days (localStorage)
+    together.ts              the shared "chapter of the day" schedule
     router.ts                #/… pages
   data/                      books, translations, verse of the day, backgrounds
 public/bibles/               Bible text, one JSON file per book per translation

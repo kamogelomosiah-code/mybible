@@ -67,6 +67,9 @@ export function Home() {
         ) : (
           <LinkButton href="#/books">Open Bible</LinkButton>
         )}
+        <LinkButton href="#/community" variant="secondary">
+          Community
+        </LinkButton>
       </main>
     </div>
   );

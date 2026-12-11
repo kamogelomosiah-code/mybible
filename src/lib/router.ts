@@ -9,7 +9,9 @@ export type Route =
   | { name: 'reset'; email: string }
   | { name: 'books'; book?: string }
   | { name: 'read'; book: string; chapter: number; verse?: number }
-  | { name: 'settings' };
+  | { name: 'settings' }
+  | { name: 'community' }
+  | { name: 'plan'; book: string; chapter: number; lesson?: number };
 
 const HOME: Route = { name: 'home' };
 
@@ -22,6 +24,12 @@ export function parseRoute(hash: string): Route {
   if (a === 'signin') return { name: 'signin' };
   if (a === 'signup') return { name: 'signup' };
   if (a === 'settings') return { name: 'settings' };
+  if (a === 'community') return { name: 'community' };
+  if (a === 'plan' && BOOK_BY_CODE[b?.toUpperCase()]) {
+    const chapter = Math.max(1, Math.floor(Number(c)) || 1);
+    const lesson = Math.floor(Number(d)) || undefined;
+    return { name: 'plan', book: b.toUpperCase(), chapter, lesson: lesson && lesson > 0 ? lesson : undefined };
+  }
   if (a === 'reset') return { name: 'reset', email: new URLSearchParams(query).get('email') ?? '' };
   if (a === 'books') return { name: 'books', book: BOOK_BY_CODE[b?.toUpperCase()] ? b.toUpperCase() : undefined };
   // Links from the first version looked like #/KJV/JHN/3/16; open them in the reader.
@@ -36,6 +44,10 @@ export function parseRoute(hash: string): Route {
 
 export function readPath(book: string, chapter: number, verse?: number): string {
   return `/read/${book}/${chapter}${verse && verse > 1 ? `/${verse}` : ''}`;
+}
+
+export function planPath(book: string, chapter: number, lesson?: number): string {
+  return `/plan/${book}/${chapter}${lesson ? `/${lesson}` : ''}`;
 }
 
 /** Go to a page. Each page gets its own history entry, so the phone's back button works. */

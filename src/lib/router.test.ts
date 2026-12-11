@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRoute, readPath } from './router.ts';
+import { parseRoute, planPath, readPath } from './router.ts';
 
 test('pages', () => {
   assert.deepEqual(parseRoute(''), { name: 'home' });
@@ -11,6 +11,16 @@ test('pages', () => {
   assert.deepEqual(parseRoute('#/books'), { name: 'books', book: undefined });
   assert.deepEqual(parseRoute('#/books/jhn'), { name: 'books', book: 'JHN' });
   assert.deepEqual(parseRoute('#/nonsense'), { name: 'home' });
+});
+
+test('community and plan pages', () => {
+  assert.deepEqual(parseRoute('#/community'), { name: 'community' });
+  assert.deepEqual(parseRoute('#/plan/jhn/3'), { name: 'plan', book: 'JHN', chapter: 3, lesson: undefined });
+  assert.deepEqual(parseRoute('#/plan/JHN/3/2'), { name: 'plan', book: 'JHN', chapter: 3, lesson: 2 });
+  assert.deepEqual(parseRoute('#/plan/JHN/0/-1'), { name: 'plan', book: 'JHN', chapter: 1, lesson: undefined });
+  assert.deepEqual(parseRoute('#/plan/XYZ/1'), { name: 'home' });
+  assert.equal(planPath('JHN', 3), '/plan/JHN/3');
+  assert.equal(planPath('JHN', 3, 2), '/plan/JHN/3/2');
 });
 
 test('links in emails carry a token', () => {

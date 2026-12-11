@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft, ChevronRight, Home } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Home, ListChecks } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { IconLink, TopBar } from '../components/ui.tsx';
 import { DEFAULT_TRANSLATION } from '../config.ts';
@@ -6,7 +6,7 @@ import { BOOK_BY_CODE, BOOKS, bookIndex } from '../data/books.ts';
 import { TRANSLATION_BY_ID } from '../data/translations.ts';
 import { loadBook, loadChapterCounts, type BookText } from '../lib/bible.ts';
 import { setPlace } from '../lib/place.ts';
-import { navigate, readPath, replacePath } from '../lib/router.ts';
+import { navigate, planPath, readPath, replacePath } from '../lib/router.ts';
 
 interface Loaded {
   key: string;
@@ -156,6 +156,11 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
             </span>
             <ChevronDown size={16} className="shrink-0 text-muted" />
           </a>
+        }
+        right={
+          <IconLink href={`#${planPath(book, chapter)}`} label="Reading plan for this chapter">
+            <ListChecks size={20} />
+          </IconLink>
         }
       />
       <main className="mx-auto max-w-3xl px-6 pt-8">
