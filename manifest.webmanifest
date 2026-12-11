@@ -1,7 +1,7 @@
 {
   "name": "Daily Bible",
   "short_name": "Daily Bible",
-  "description": "Read the Bible online, free and without ads.",
+  "description": "Read the Bible online, free, with no account needed.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
