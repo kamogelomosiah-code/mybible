@@ -65,9 +65,13 @@ export function createStatic(root) {
       // Built JS/CSS have hashed names and never change; Bible text changes rarely; the page itself always revalidates.
       'Cache-Control': found.full.includes(`${sep}assets${sep}`)
         ? 'public, max-age=31536000, immutable'
-        : ext === '.json'
+        : ext === '.json' || ext === '.svg' || ext === '.woff2' || ext === '.png'
           ? 'public, max-age=86400'
-          : 'no-cache',
+          : status !== 200
+            ? 'no-cache'
+            : // Pages: browsers revalidate, while Cloudflare may keep a copy for 10 minutes and serve it stale
+              // while the (free, sleeping) server wakes up or if it is down.
+              'public, max-age=0, s-maxage=600, stale-while-revalidate=86400, stale-if-error=604800',
       'Last-Modified': found.st.mtime.toUTCString(),
       Vary: 'Accept-Encoding',
     };

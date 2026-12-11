@@ -1,3 +1,4 @@
+import { APP_NAME } from '../config.ts';
 import { ArrowLeft, Check } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { IconLink, LinkButton, SecondaryButton, TopBar } from '../components/ui.tsx';
@@ -167,6 +168,7 @@ export function SettingsScreen() {
             )}
           </Section>
         )}
+        <p className="mt-10 text-center text-xs text-muted">{APP_NAME} {import.meta.env.VITE_APP_VERSION}</p>
       </main>
     </div>
   );

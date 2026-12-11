@@ -114,6 +114,26 @@ const PROFANITY = new Set([
   'arsehole', 'asshole',
 ]);
 
+// Cloudflare's published address ranges (https://www.cloudflare.com/ips/).
+const CF_V4 = ['173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13', '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22'];
+const CF_V6 = ['2400:cb00', '2606:4700', '2803:f800', '2405:b500', '2405:8100', '2a06:98c0', '2a06:98c1', '2a06:98c2', '2a06:98c3', '2c0f:f248'];
+const v4num = (ip) => ip.split('.').reduce((n, p) => n * 256 + Number(p), 0);
+/** True when the address belongs to Cloudflare. */
+export function isCloudflare(ip) {
+  const a = ip.replace(/^::ffff:/, '');
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(a)) {
+    const n = v4num(a);
+    return CF_V4.some((c) => {
+      const [base, bits] = c.split('/');
+      const size = 2 ** (32 - Number(bits));
+      const start = v4num(base);
+      return n >= start && n < start + size;
+    });
+  }
+  const lower = a.toLowerCase();
+  return CF_V6.some((p) => lower.startsWith(`${p}:`));
+}
+
 class HttpError extends Error {
   constructor(status, code, message) {
     super(message || code);
@@ -267,7 +287,12 @@ export function createApi({
   function clientIp(req) {
     if (trustProxy) {
       const parts = String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean);
-      if (parts.length) return parts[parts.length - 1]; // the address our own proxy saw
+      const last = parts[parts.length - 1]; // the address our own proxy saw
+      // Behind Cloudflare that address is a Cloudflare server shared by many readers: use the visitor's own address,
+      // which Cloudflare sends, but only when the request really came through Cloudflare.
+      const cf = String(req.headers['cf-connecting-ip'] || '').trim();
+      if (cf && last && isCloudflare(last)) return cf;
+      if (last) return last;
     }
     return req.socket.remoteAddress || 'unknown';
   }

@@ -70,7 +70,15 @@ if (env.MASTERAPI_URL && env.MASTERAPI_KEY) {
   console.log('[auth] MASTERAPI_URL / MASTERAPI_KEY not set: running as a plain reader, without accounts.');
 }
 
+// Pages opened on the bare Render address (*.onrender.com) move to the real domain, so search engines index one copy.
+const CANONICAL = (env.SITE_URL || 'https://mybible.space/').replace(/\/?$/, '');
+
 createServer(async (req, res) => {
+  const host = String(req.headers.host || '');
+  if (host.endsWith('.onrender.com') && (req.method === 'GET' || req.method === 'HEAD') && !(req.url || '').startsWith('/api/')) {
+    res.writeHead(301, { Location: CANONICAL + (req.url || '/'), 'Cache-Control': 'public, max-age=86400' }).end();
+    return;
+  }
   if ((req.url || '').startsWith('/api/')) {
     if (api && (await api(req, res))) return;
     // No accounts here: say so plainly, so the app hides sign-in.

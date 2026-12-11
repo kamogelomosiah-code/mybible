@@ -670,3 +670,12 @@ test('communities: start one like a church, join, post words or verses, and the 
   assert.equal((await call('DELETE', `/api/groups/${g.id}`, null, { token: pastor.token })).status, 200);
   assert.equal((await call('GET', `/api/groups/${g.id}`)).status, 404);
 });
+
+test('isCloudflare knows Cloudflare addresses', async () => {
+  const { isCloudflare } = await import('./api.mjs');
+  assert.equal(isCloudflare('172.70.1.2'), true);
+  assert.equal(isCloudflare('::ffff:104.23.9.9'), true);
+  assert.equal(isCloudflare('2606:4700:10::1'), true);
+  assert.equal(isCloudflare('8.8.8.8'), false);
+  assert.equal(isCloudflare('41.13.5.6'), false);
+});

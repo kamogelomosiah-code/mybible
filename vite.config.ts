@@ -20,7 +20,7 @@ export default defineConfig(({ mode }) => {
           html.replace('%APP_NAME%', appName.replace(/[<&>"]/g, '')).replace(/<!--seo-->[\s\S]*?<!--\/seo-->/, `<!--seo-->\n    ${homeTags(env)}\n    <!--/seo-->`),
       },
     ],
-    define: { 'import.meta.env.VITE_SITE_URL': JSON.stringify(siteUrl(env)) },
+    define: { 'import.meta.env.VITE_APP_VERSION': JSON.stringify('V1.40'), 'import.meta.env.VITE_SITE_URL': JSON.stringify(siteUrl(env)) },
     server: {
       port: 3000,
       host: '0.0.0.0',
