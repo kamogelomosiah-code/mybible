@@ -73,7 +73,16 @@ const AI_KINDS = {
   words: 'Pick the one or two words here that matter most in the original Hebrew or Greek. Give each word (transliterated), its sense, and what it adds to the passage.',
   question: '',
   translate: '',
+  minister: '',
 };
+/** The chapter summary at the end of a chapter: it explains the chapter and speaks its message to the reader. */
+const MINISTER_SYSTEM = [
+  'You are a warm, faithful Bible teacher. Summarise the chapter you are given and minister its message to the reader.',
+  'Write about 130 to 170 words in plain English a 14 year old understands, in three short paragraphs with no headings:',
+  '1) what happens or is said in the chapter, in two or three sentences; 2) what it shows about God and his ways;',
+  '3) a word for the reader today: speak gently and personally ("you"), with one practical step, and end with a one-line prayer.',
+  'Stay faithful to the text and mainstream Christian teaching. Do not invent facts. Do not pressure, guilt or flatter.',
+].join(' ');
 /**
  * The prompt for Explain: the passage, its chapter, the chapter overview when one is already written (so answers fit
  * the chapter's story), and the reader's earlier question and answer when this is a follow-up.
@@ -1035,11 +1044,15 @@ export function createApi({
     if (!aiPerIp.hit(clientIp(req))) throw new HttpError(429, 'ai/too-many-requests', 'You’ve asked a lot this hour. Try again a little later');
     const translation = typeof body.translation === 'string' ? body.translation.slice(0, 40) : '';
     const prompt = kind === 'translate'
-      ? `Translate this Bible passage into ${targetLanguage}. Preserve its meaning and tone. Return only the translation, with no commentary.\n\n${reference}${translation ? ` (${translation})` : ''}:\n"${text}"`
-      : await explainPrompt({ guides, body, kind, reference, translation, text, context, question });
+      ? `Translate this ${body.plain ? 'Bible reflection' : 'Bible passage'} into ${targetLanguage}. Preserve its meaning, tone and paragraph breaks. Return only the translation, with no commentary${body.plain ? ' and no title' : ''}.\n\n${body.plain ? '' : `${reference}${translation ? ` (${translation})` : ''}:\n`}"${text}"`
+      : kind === 'minister'
+        ? `${reference}${translation ? ` (${translation})` : ''}:\n"${text}"${targetLanguage && targetLanguage !== 'English' ? `\n\nWrite the whole answer in ${targetLanguage}.` : ''}`
+        : await explainPrompt({ guides, body, kind, reference, translation, text, context, question });
     const system = kind === 'translate'
-      ? 'Translate Bible passages faithfully into the requested language. Preserve meaning and tone. Return only the translation.'
-      : AI_SYSTEM;
+      ? 'Translate Bible passages and reflections faithfully into the requested language. Preserve meaning and tone. Return only the translation.'
+      : kind === 'minister'
+        ? MINISTER_SYSTEM
+        : AI_SYSTEM;
     const stream = await ai.stream({ prompt, system });
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', ...cors });
     const event = (o) => res.write(`data: ${JSON.stringify(o)}\n\n`);

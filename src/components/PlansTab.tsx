@@ -2,6 +2,7 @@ import { ArrowRight, Clock, PenLine, Plus, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { ARTICLES } from '../data/explore.ts';
 import { STARTER_PLANS } from '../data/plans.ts';
+import { SeasonsSection } from './Seasons.tsx';
 import { ArticleCard } from '../screens/ArticleScreen.tsx';
 import { useMe } from '../lib/me.ts';
 import { PLAN_TOPICS, summarize, type PlanSummary, type PlanTopic } from '../lib/plan.ts';
@@ -79,6 +80,8 @@ export function PlansTab() {
           </div>
         </section>
       )}
+
+      <SeasonsSection />
 
       <section>
         <h2 className="mb-1 text-xl font-semibold">Read and reflect</h2>

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { serverInfo } from '../cloud/api.ts';
 import { API_URL } from '../config.ts';
 
-export type ExplainKind = 'meaning' | 'context' | 'apply' | 'words' | 'question' | 'translate';
+export type ExplainKind = 'meaning' | 'context' | 'apply' | 'words' | 'question' | 'translate' | 'minister';
 
 export interface ExplainRequest {
   kind: ExplainKind;
@@ -15,6 +15,8 @@ export interface ExplainRequest {
   translation: string;
   question?: string;
   targetLanguage?: string;
+  /** Translate: the text is a summary or reflection, not a Bible passage. */
+  plain?: boolean;
   /** Book code and chapter, so the server can use the chapter's overview to ground the answer. */
   book?: string;
   chapter?: number;

@@ -1,6 +1,7 @@
-import { ArrowRight, BookOpenCheck, ChevronDown, ChevronLeft, ChevronRight, Home, PenLine } from 'lucide-react';
+import { ArrowRight, BookOpenCheck, HeartHandshake, ChevronDown, ChevronLeft, ChevronRight, Home, PenLine } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GuideBody, GuideLoading, ReadersNow } from '../components/Guide.tsx';
+import { ChapterSummarySheet } from '../components/ChapterSummary.tsx';
 import { PlanBanner } from '../components/PlanBanner.tsx';
 import { ThoughtSheet } from '../components/ThoughtSheet.tsx';
 import { TranslationChip } from '../components/TranslationPicker.tsx';
@@ -44,6 +45,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
   const translation = TRANSLATION_BY_ID[translationId];
   const highlights = useHighlights().items;
   const ai = useAiAvailable();
+  const [summary, setSummary] = useState(false);
   const [selected, setSelected] = useState<number[]>([]);
   const [explainChapter, setExplainChapter] = useState(false);
   const [writing, setWriting] = useState(false);
@@ -345,6 +347,17 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
                 </button>
               </div>
             )}
+            {ai && verses.some(Boolean) && (
+              <div className="mx-auto mt-4 flex max-w-[65ch] justify-center">
+                <button
+                  onClick={() => setSummary(true)}
+                  className="inline-flex min-h-12 items-center gap-2 rounded-full bg-accent px-6 text-[15px] font-semibold text-on-accent shadow-sm transition hover:brightness-110 active:scale-[0.98]"
+                >
+                  <HeartHandshake size={18} className="shrink-0" />
+                  Summary of {refName(book)} {chapter}
+                </button>
+              </div>
+            )}
             <PlanBanner key={`${book}.${chapter}`} book={book} chapter={chapter} />
             <nav className="mx-auto mt-10 grid max-w-[65ch] grid-cols-2 gap-3">
               {navButton(prev, -1)}
@@ -368,6 +381,9 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
           translation={translation.id}
           onClose={() => setExplainChapter(false)}
         />
+      )}
+      {summary && verses && (
+        <ChapterSummarySheet book={book} chapter={chapter} text={chapterText} translation={translation.id} ai={ai} guide={guide.guide} onClose={() => setSummary(false)} />
       )}
       {writing && <ThoughtSheet book={book} chapter={chapter} translation={translation.id} onClose={() => setWriting(false)} />}
       {chosen && !showIntro && (
@@ -418,7 +434,7 @@ function ChapterIntro({
       <ReadersNow count={readers} book={book} className="mt-3 justify-center" />
       <div className="mt-6 rounded-[28px] bg-card p-5 sm:p-7">
         {guide.guide ? (
-          <GuideBody guide={guide.guide} verseText={verseText} verseHref={(v) => link(readPath(book, chapter, v))} minutes={minutes} onOpenVerse={() => markStarted({ book, chapter })} />
+          <GuideBody compact guide={guide.guide} verseText={verseText} verseHref={(v) => link(readPath(book, chapter, v))} minutes={minutes} onOpenVerse={() => markStarted({ book, chapter })} />
         ) : guide.error ? (
           <p className="text-subtle">The overview isn’t available right now. You can start reading straight away.</p>
         ) : (

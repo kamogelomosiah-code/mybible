@@ -210,3 +210,6 @@ html:has(.plan-page)::-webkit-scrollbar {
   .sheet-panel, .sheet-scrim, .like-pop, .fade-in { animation: none; }
   .heart-burst { display: none; }
 }
+
+.no-scrollbar{scrollbar-width:none}
+.no-scrollbar::-webkit-scrollbar{display:none}

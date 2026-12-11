@@ -1,4 +1,4 @@
-import { Clock, Eye, Lightbulb } from 'lucide-react';
+import { ChevronDown, Clock, Eye, Lightbulb } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { BOOK_BY_CODE, refName } from '../data/books.ts';
 import type { Guide } from '../lib/guide.ts';
@@ -17,7 +17,10 @@ export function GuideBody({
   verseHref,
   minutes,
   onOpenVerse,
+  compact,
 }: {
+  /** Short version: what's happening and the big idea, with the rest folded away. */
+  compact?: boolean;
   guide: Guide;
   verseText: (v: number) => string | undefined;
   verseHref: (v: number) => string;
@@ -52,6 +55,111 @@ export function GuideBody({
         <p className="text-[17px] leading-relaxed">{guide.summary}</p>
       </section>
 
+      {compact && (
+guide.together && (
+        <section className="rounded-2xl bg-tonal p-4 text-on-tonal sm:p-5">
+          <h2 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest">
+            <Lightbulb size={15} aria-hidden /> The big idea
+          </h2>
+          <p className="text-[17px] leading-relaxed">{guide.together}</p>
+        </section>
+      )
+      )}
+      <div className={compact ? 'contents' : 'space-y-7'}>
+      {compact ? (
+        <details className="group rounded-2xl bg-page p-4 [&_section]:mt-6 [&_section:first-of-type]:mt-4">
+          <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-accent">
+            More about this chapter
+            <ChevronDown size={18} className="transition group-open:rotate-180" aria-hidden />
+          </summary>
+      {guide.background && (
+        <section>
+          <h2 className={label}>Setting the scene</h2>
+          <p className="text-[16px] leading-relaxed text-subtle">{guide.background}</p>
+        </section>
+      )}
+
+      {guide.flow && guide.flow.length > 1 && (
+        <section>
+          <h2 className={label}>How it unfolds</h2>
+          <ol className="relative space-y-1 before:absolute before:bottom-4 before:left-[15px] before:top-4 before:w-px before:bg-line">
+            {guide.flow.map((f, i) => (
+              <li key={f.from}>
+                <a href={verseHref(f.from)} onClick={() => onOpenVerse?.(f.from)} className="group relative flex items-start gap-3 rounded-2xl py-1.5 pr-2">
+                  <span className="z-[1] flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-sm font-semibold text-on-accent">{i + 1}</span>
+                  <span className="min-w-0 pt-1">
+                    <span className="block text-[16px] font-medium leading-snug group-hover:text-accent">{f.title}</span>
+                    <span className="block text-xs text-muted">{range(f.from, f.to)}</span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      {guide.people && guide.people.length > 0 && (
+        <section>
+          <h2 className={label}>Who’s here</h2>
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {guide.people.map((p) => (
+              <li key={p.name} className="flex items-start gap-3 rounded-2xl bg-page p-3">
+                <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-tonal text-sm font-semibold text-on-tonal">
+                  {p.name.replace(/^the\s+/i, '').charAt(0).toUpperCase()}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[15px] font-semibold leading-snug">{p.name}</span>
+                  {p.note && <span className="block text-sm leading-snug text-subtle">{p.note}</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {guide.keyVerses.length > 0 && (
+        <section>
+          <h2 className={label}>Key verses</h2>
+          <ol className="space-y-3">
+            {guide.keyVerses.map((k) => (
+              <li key={k.verse} className="rounded-2xl bg-page p-4">
+                <a href={verseHref(k.verse)} onClick={() => onOpenVerse?.(k.verse)} className="group block">
+                  <span className="text-xs font-semibold text-muted group-hover:text-accent">
+                    {refName(guide.book)} {guide.chapter}:{k.verse}
+                  </span>
+                  {verseText(k.verse) && <span className="mt-1 block font-serif text-[17px] leading-relaxed">{verseText(k.verse)}</span>}
+                </a>
+                <p className="mt-2 text-[15px] leading-relaxed text-subtle">{k.why}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      {guide.watchFor && guide.watchFor.length > 0 && (
+        <section>
+          <h2 className={label}>Watch for</h2>
+          <ul className="space-y-2.5">
+            {guide.watchFor.map((w) => (
+              <li key={w} className="flex items-start gap-3 text-[16px] leading-relaxed">
+                <Eye size={18} className="mt-1 shrink-0 text-accent" aria-hidden />
+                <span>{w}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {guide.reflect && (
+        <section>
+          <h2 className={label}>Take this with you</h2>
+          <p className="font-serif text-[18px] italic leading-relaxed">{guide.reflect}</p>
+        </section>
+      )}
+
+        </details>
+      ) : (
+        <>
       {guide.background && (
         <section>
           <h2 className={label}>Setting the scene</h2>
@@ -146,6 +254,9 @@ export function GuideBody({
         </section>
       )}
 
+        </>
+      )}
+      </div>
       <p className="text-xs text-muted">Written with AI from the Berean Standard Bible. Read the passage for yourself too.</p>
     </div>
   );
