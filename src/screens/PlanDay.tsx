@@ -1,8 +1,12 @@
 import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { GuideBody, GuideLoading } from '../components/Guide.tsx';
+import { HowToRead } from '../components/HowToRead.tsx';
+import { ShareSheet } from '../components/ShareSheet.tsx';
+import { VersePicture } from '../components/VersePicture.tsx';
 import { IconLink, TopBar } from '../components/ui.tsx';
 import { APP_NAME } from '../config.ts';
+import { refName } from '../data/books.ts';
 import { TRANSLATION_BY_ID } from '../data/translations.ts';
 import { loadBook, type BookText } from '../lib/bible.ts';
 import { markStarted } from '../lib/chapterIntro.ts';
@@ -11,8 +15,12 @@ import { dayLabel, readingLabel, type Reading } from '../lib/plan.ts';
 import { usePlan } from '../lib/planApi.ts';
 import { setDayDone, usePlans } from '../lib/planProgress.ts';
 import { usePrefs } from '../lib/prefs.ts';
+import { buildHowToRead, pickKeyVerse, versesOf } from '../lib/readingPlan.ts';
 import { link, navigate, planDayPath, planPath, readPath } from '../lib/router.ts';
 import { applySeo } from '../lib/seo.ts';
+import type { VerseStyle } from '../lib/verseImage.ts';
+
+const PICTURE_STYLES: VerseStyle[] = ['sand', 'sage', 'sky', 'lavender', 'rose', 'ocean', 'mint', 'sunset', 'paper'];
 
 /** The words of one book in the reader's translation (for the key verses), or null while they load. */
 function useBookText(book: string): BookText | null {
@@ -32,16 +40,48 @@ function useBookText(book: string): BookText | null {
   return text?.key === key ? text.text : null;
 }
 
-/** One passage of the day: its guide, then the way into the text. */
-function ReadingGuide({ reading, showTitle, guides, onRead }: { reading: Reading; showTitle: boolean; guides: boolean | null; onRead: (r: Reading) => void }) {
+/** One passage of the day: a picture of its key verse, a plan for reading it, the AI guide when there is one, then the way into the text. */
+function ReadingGuide({ reading, showTitle, guides, seed, day, onRead }: { reading: Reading; showTitle: boolean; guides: boolean | null; seed: number; day: number; onRead: (r: Reading) => void }) {
+  const { translation } = usePrefs();
   const guide = useGuide(reading.book, reading.chapter, reading.from, reading.to, guides === true);
   const text = useBookText(reading.book);
   const verses = text?.[reading.chapter - 1];
   const label = readingLabel(reading);
+  const [sharing, setSharing] = useState(false);
+
+  const inRange = useMemo(() => versesOf(verses, reading.from, reading.to), [verses, reading.from, reading.to]);
+  const how = useMemo(() => buildHowToRead(reading.book, inRange), [reading.book, inRange]);
+  // The guide's own pick of key verse when it has one, otherwise the first complete thought of the passage.
+  const key = useMemo(() => {
+    const picked = guide.guide?.keyVerses.map((k) => k.verse).find((n) => inRange.some((v) => v.verse === n));
+    return inRange.find((v) => v.verse === picked) ?? pickKeyVerse(inRange);
+  }, [guide.guide, inRange]);
+  const reference = key ? `${refName(reading.book)} ${reading.chapter}:${key.verse}` : '';
+
   return (
     <section className="mt-6">
       {showTitle && <h2 className="mb-3 font-serif text-xl">{label}</h2>}
-      {guides !== false && (
+      {key && (
+        <div className="mb-4">
+          <VersePicture
+            text={key.text}
+            reference={reference}
+            translation={translation}
+            style={PICTURE_STYLES[seed % PICTURE_STYLES.length]}
+            label={`Day ${day}`}
+            onShare={() => setSharing(true)}
+          />
+        </div>
+      )}
+      {how && (
+        <HowToRead
+          plan={how}
+          chapter={reading.chapter}
+          partHref={(v) => link(readPath(reading.book, reading.chapter, v))}
+          onOpen={() => markStarted({ book: reading.book, chapter: reading.chapter })}
+        />
+      )}
+      {guides !== false && (guide.guide || !guide.error) && (
         <div className="mb-4 rounded-[28px] bg-card p-5 sm:p-7">
           {guide.guide ? (
             <GuideBody
@@ -51,8 +91,6 @@ function ReadingGuide({ reading, showTitle, guides, onRead }: { reading: Reading
               minutes={verses ? readingMinutes(verses.slice((reading.from ?? 1) - 1, reading.to ?? verses.length)) : undefined}
               onOpenVerse={() => markStarted({ book: reading.book, chapter: reading.chapter })}
             />
-          ) : guide.error ? (
-            <p className="text-subtle">The guide isn’t available right now. You can still read the passage.</p>
           ) : (
             <GuideLoading>Preparing a guide to {label}…</GuideLoading>
           )}
@@ -64,6 +102,19 @@ function ReadingGuide({ reading, showTitle, guides, onRead }: { reading: Reading
       >
         Read {label} <ArrowRight size={18} />
       </button>
+      {sharing && key && (
+        <ShareSheet
+          book={reading.book}
+          chapter={reading.chapter}
+          verses={[key.verse]}
+          reference={reference}
+          text={key.text}
+          translation={translation}
+          label={`Day ${day}`}
+          onClose={() => setSharing(false)}
+          onPosted={() => setSharing(false)}
+        />
+      )}
     </section>
   );
 }
@@ -131,7 +182,7 @@ export function PlanDay({ id, day }: { id: string; day: number }) {
         {day === 1 && plan.about && !progress && <p className="mt-4 text-[15px] leading-relaxed text-subtle">{plan.about}</p>}
 
         {readings.map((r, i) => (
-          <ReadingGuide key={`${r.book}.${r.chapter}.${r.from ?? ''}.${i}`} reading={r} showTitle={readings.length > 1} guides={guides} onRead={read} />
+          <ReadingGuide key={`${r.book}.${r.chapter}.${r.from ?? ''}.${i}`} reading={r} showTitle={readings.length > 1} guides={guides} seed={day + i} day={day} onRead={read} />
         ))}
 
         <div className="mt-10 rounded-[28px] bg-card p-5 text-center">
