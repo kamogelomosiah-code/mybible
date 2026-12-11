@@ -180,7 +180,7 @@ test('profile: starts empty, merges updates, and belongs to one user', async () 
 test('profile: bad values and unknown fields are refused', async () => {
   const a = await signUp();
   const put = (body) => call('PUT', '/api/profile', body, { token: a.token });
-  for (const bad of [{ admin: true }, { name: 'x'.repeat(41) }, { lastBook: 'john' }, { lastChapter: 0 }, { lastChapter: 1.5 }, { lastVerse: 999 }, { textSize: 'huge' }, { theme: 'blue' }, { updatedAt: 'now' }, { updatedAt: -1 }]) {
+  for (const bad of [{ admin: true }, { name: 'x'.repeat(41) }, { lastBook: 'john' }, { lastChapter: 0 }, { lastChapter: 1.5 }, { lastVerse: 999 }, { textSize: 'huge' }, { theme: 'blue' }, { accent: 'hotpink' }, { updatedAt: 'now' }, { updatedAt: -1 }]) {
     assert.equal((await put(bad)).status, 400, JSON.stringify(bad));
   }
   const far = await put({ updatedAt: clock + 10 * 24 * 3600_000 });

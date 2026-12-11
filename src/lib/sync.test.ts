@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { reconcile, reconcileHighlights, reconcilePlans } from './sync.ts';
 import type { Place, Prefs } from './types.ts';
 
-const prefs = (over: Partial<Prefs> = {}): Prefs => ({ textSize: 'medium', theme: 'light', name: '', translation: 'BSB', updatedAt: 0, ...over });
+const prefs = (over: Partial<Prefs> = {}): Prefs => ({ textSize: 'medium', theme: 'light', accent: 'brown', name: '', translation: 'BSB', updatedAt: 0, ...over });
 const place = (updatedAt: number, over: Partial<Place> = {}): Place => ({ book: 'JHN', chapter: 3, verse: 16, updatedAt, ...over });
 
 test('a new account takes the place and settings from this device', () => {
@@ -37,7 +37,7 @@ test('a device that never read anything adopts the account place', () => {
 test('untouched defaults never overwrite saved settings', () => {
   const remote = { name: 'Nadine', textSize: 'large' as const, theme: 'dark' as const, prefsUpdatedAt: 300 };
   const r = reconcile({ place: null, prefs: prefs() }, remote);
-  assert.deepEqual(r.prefs, { textSize: 'large', theme: 'dark', name: 'Nadine', translation: 'BSB', updatedAt: 300 });
+  assert.deepEqual(r.prefs, { textSize: 'large', theme: 'dark', accent: 'brown', name: 'Nadine', translation: 'BSB', updatedAt: 300 });
   assert.equal(r.pushPrefs, false);
 });
 
@@ -74,4 +74,11 @@ test('plans: newer progress wins, bad entries are dropped and days tidied', () =
   const older = reconcilePlans(local, { plans: {}, plansUpdatedAt: 50 });
   assert.equal(older.plans, local);
   assert.equal(older.push, true);
+});
+
+test('an accent colour from the account is taken when it is newer, and a bad one is ignored', () => {
+  const good = reconcile({ place: null, prefs: prefs() }, { accent: 'teal', prefsUpdatedAt: 50 });
+  assert.equal(good.prefs.accent, 'teal');
+  const bad = reconcile({ place: null, prefs: prefs({ accent: 'blue' }) }, { accent: 'hotpink', prefsUpdatedAt: 50 });
+  assert.equal(bad.prefs.accent, 'blue');
 });

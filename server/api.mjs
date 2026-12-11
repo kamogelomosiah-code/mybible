@@ -184,6 +184,10 @@ export function cleanProfile(input, now = Date.now()) {
         if (!['light', 'dark'].includes(v)) throw bad(k);
         out.theme = v;
         break;
+      case 'accent':
+        if (!['brown', 'blue', 'green', 'teal', 'purple', 'rose', 'orange', 'slate'].includes(v)) throw bad(k);
+        out.accent = v;
+        break;
       default:
         throw new HttpError(400, 'profile/invalid', `Unknown field ${k}`);
     }

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { APP_NAME } from './config.ts';
+import { accentVars, DEFAULT_ACCENT, isAccent } from './data/accents.ts';
 import { BOOK_BY_CODE } from './data/books.ts';
 import { TEXT_PX, usePrefs } from './lib/prefs.ts';
 import { applySeo } from './lib/seo.ts';
@@ -30,9 +31,12 @@ export default function App() {
     const root = document.documentElement;
     root.dataset.theme = prefs.theme;
     root.style.setProperty('--scripture-size', `${TEXT_PX[prefs.textSize]}px`);
+    for (const name of ['--accent', '--on-accent', '--tonal', '--on-tonal']) root.style.removeProperty(name);
+    const vars = accentVars(isAccent(prefs.accent) ? prefs.accent : DEFAULT_ACCENT, prefs.theme);
+    if (vars) for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
     const page = getComputedStyle(root).getPropertyValue('--page').trim();
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', page);
-  }, [prefs.theme, prefs.textSize]);
+  }, [prefs.theme, prefs.textSize, prefs.accent]);
 
   // Title, description and canonical address for search engines and link previews (pre-built pages start with the same).
   const seoKey = JSON.stringify([route, prefs.translation]);

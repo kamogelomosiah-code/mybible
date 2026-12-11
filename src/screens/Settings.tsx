@@ -1,8 +1,9 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Check } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { IconLink, LinkButton, SecondaryButton, TopBar } from '../components/ui.tsx';
 import { setChapterIntro, useChapterIntro } from '../lib/chapterIntro.ts';
 import { usePrefs, updatePrefs } from '../lib/prefs.ts';
+import { ACCENTS, accentColors, DEFAULT_ACCENT, isAccent } from '../data/accents.ts';
 import type { TextSize, Theme } from '../lib/types.ts';
 import { useAccount } from '../state/account.tsx';
 import { link } from '../lib/router.ts';
@@ -86,6 +87,30 @@ export function SettingsScreen() {
             ]}
             onPick={(theme) => updatePrefs({ theme })}
           />
+        </Section>
+
+        <Section title="Accent colour">
+          <div role="radiogroup" aria-label="Accent colour" className="grid grid-cols-4 gap-3 sm:grid-cols-8">
+            {ACCENTS.map((a) => {
+              const chosen = (isAccent(prefs.accent) ? prefs.accent : DEFAULT_ACCENT) === a.id;
+              return (
+                <button
+                  key={a.id}
+                  role="radio"
+                  aria-checked={chosen}
+                  aria-label={a.label}
+                  title={a.label}
+                  onClick={() => updatePrefs({ accent: a.id })}
+                  className={`flex aspect-square items-center justify-center rounded-full border-2 transition ${chosen ? 'border-ink' : 'border-transparent hover:border-line'}`}
+                >
+                  <span className="flex h-3/4 w-3/4 items-center justify-center rounded-full text-white" style={{ background: accentColors(a.id, prefs.theme).accent }}>
+                    {chosen && <Check size={18} strokeWidth={3} style={{ color: accentColors(a.id, prefs.theme).onAccent }} />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-3 text-sm text-subtle">Colours buttons, links and highlights. It follows you to your other devices when you are signed in.</p>
         </Section>
 
         <Section title="Before each chapter">

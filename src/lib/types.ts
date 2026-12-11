@@ -5,6 +5,8 @@ export type Theme = 'light' | 'dark';
 export interface Prefs {
   textSize: TextSize;
   theme: Theme;
+  /** One of the colours in data/accents.ts. */
+  accent: string;
   name: string;
   /** Bible translation id (folder under public/bibles). */
   translation: string;
@@ -29,6 +31,7 @@ export interface Profile {
   updatedAt?: number;
   textSize?: TextSize;
   theme?: Theme;
+  accent?: string;
   translation?: string;
   /** When settings were last changed. */
   prefsUpdatedAt?: number;
