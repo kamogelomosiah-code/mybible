@@ -12,7 +12,9 @@ export function seoTags({ site, app, title, description, path = '', noindex = fa
   return [
     `<title>${esc(title)}</title>`,
     `<meta name="description" content="${esc(description)}" />`,
-    noindex ? '<meta name="robots" content="noindex, follow" />' : `<link rel="canonical" href="${esc(url)}" />`,
+    noindex
+      ? '<meta name="robots" content="noindex, follow" />'
+      : `<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />\n    <link rel="canonical" href="${esc(url)}" />`,
     `<meta property="og:type" content="${type}" />`,
     `<meta property="og:site_name" content="${esc(app)}" />`,
     `<meta property="og:title" content="${esc(title)}" />`,
@@ -22,12 +24,15 @@ export function seoTags({ site, app, title, description, path = '', noindex = fa
     '<meta property="og:image:width" content="1200" />',
     '<meta property="og:image:height" content="630" />',
     '<meta name="twitter:card" content="summary_large_image" />',
+    `<meta name="twitter:title" content="${esc(title)}" />`,
+    `<meta name="twitter:description" content="${esc(description)}" />`,
+    `<meta name="twitter:image" content="${esc(site)}og-image.png" />`,
     ...(jsonld ? [`<script type="application/ld+json">${JSON.stringify(jsonld).replace(/</g, '\\u003c')}</script>`] : []),
   ].join('\n    ');
 }
 
 export const HOME_DESCRIPTION =
-  'Read the Bible online, free and without ads. Verse of the day, 66 books in many translations, highlights, and simple explanations of any passage.';
+  'Read the Bible online, free, with no account needed. Verse of the day, 66 books in many translations, highlights, and simple explanations of any passage.';
 
 export function homeTags(env = process.env) {
   const site = siteUrl(env);

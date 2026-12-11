@@ -1,7 +1,7 @@
 # Daily Bible
 
 A simple, clean Bible reader. Open it, see a greeting and a verse of the day, then go straight into the Bible and carry on where you left off.
-No ads, no clutter. (The name is a placeholder: set `VITE_APP_NAME` to change it.)
+No clutter. (The name is a placeholder: set `VITE_APP_NAME` to change it.)
 
 ## What it does
 

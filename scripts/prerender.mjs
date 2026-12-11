@@ -100,7 +100,7 @@ const list = (t) =>
 page(
   '',
   homeTags(),
-  `<main class="mx-auto max-w-3xl px-5 py-8"><h1 class="text-2xl font-semibold">${esc(app)}</h1><p class="mt-2 text-subtle">Read the Bible online, free and without ads.</p>
+  `<main class="mx-auto max-w-3xl px-5 py-8"><h1 class="text-2xl font-semibold">${esc(app)}</h1><p class="mt-2 text-subtle">Read the Bible online, free, with no account needed.</p>
 <h2 class="mt-6 font-semibold">Old Testament</h2><ul class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">${list('OT')}</ul>
 <h2 class="mt-6 font-semibold">New Testament</h2><ul class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">${list('NT')}</ul></main>`,
 );
@@ -145,14 +145,14 @@ ${urls.map((u) => `  <url><loc>${site}${u.path}</loc><lastmod>${today}</lastmod>
 </urlset>
 `,
 );
-writeFileSync(here('dist/robots.txt'), `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${site}sitemap.xml\n`);
+writeFileSync(here('dist/robots.txt'), `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin/\n\nSitemap: ${site}sitemap.xml\n`);
 writeFileSync(
   here('dist/manifest.webmanifest'),
   JSON.stringify(
     {
       name: app,
       short_name: app,
-      description: 'Read the Bible online, free and without ads.',
+      description: 'Read the Bible online, free, with no account needed.',
       start_url: './',
       scope: './',
       display: 'standalone',

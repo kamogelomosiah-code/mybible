@@ -24,19 +24,20 @@ export interface PageMeta {
 export function applySeo({ title, description, path = '', noindex = false }: PageMeta): void {
   document.title = title;
   named('property', 'og:title').setAttribute('content', title);
+  named('name', 'twitter:title').setAttribute('content', title);
   if (description) {
     named('name', 'description').setAttribute('content', description);
     named('property', 'og:description').setAttribute('content', description);
+    named('name', 'twitter:description').setAttribute('content', description);
   }
   const url = SITE + path;
   named('property', 'og:url').setAttribute('content', url);
-  const robots = document.head.querySelector('meta[name="robots"]');
   const canonical = document.head.querySelector('link[rel="canonical"]');
   if (noindex) {
     canonical?.remove();
     named('name', 'robots').setAttribute('content', 'noindex, follow');
   } else {
-    robots?.remove();
+    named('name', 'robots').setAttribute('content', 'index, follow, max-image-preview:large, max-snippet:-1');
     meta('link[rel="canonical"]', () => {
       const l = document.createElement('link');
       l.rel = 'canonical';

@@ -81,7 +81,7 @@ export default function App() {
         else
           applySeo({
             title: `${APP_NAME}: read the Bible online`,
-            description: 'Read the Bible online, free and without ads. Verse of the day, 66 books in many translations, highlights, and simple explanations of any passage.',
+            description: 'Read the Bible online, free, with no account needed. Verse of the day, 66 books in many translations, highlights, and simple explanations of any passage.',
           });
         break;
       default:
