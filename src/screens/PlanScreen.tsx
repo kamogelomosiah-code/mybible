@@ -85,7 +85,7 @@ export function PlanScreen({ id }: { id: string }) {
   };
 
   return (
-    <div className="min-h-dvh pb-16">
+    <div className="plan-page min-h-dvh overflow-x-clip pb-10">
       {top}
       <main className="mx-auto max-w-2xl px-5 pt-8 lg:pt-12">
         {plan.illustration && <PlanPicture name={plan.illustration} className="mb-6 aspect-[16/7] rounded-[28px]" />}
@@ -243,7 +243,6 @@ export function PlanScreen({ id }: { id: string }) {
             ))}
         </div>
         {problem && <p className="mt-3 text-sm font-medium text-[#b3261e] dark:text-[#f2b8b5]">{problem}</p>}
-        <div aria-hidden="true" className="mt-8 min-h-[100px] w-full sm:min-h-[90px]" />
       </main>
     </div>
   );

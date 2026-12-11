@@ -70,6 +70,14 @@ body {
   }
 }
 
+/* Plan pages scroll without a visible scrollbar (touch and wheel still work). */
+html:has(.plan-page) {
+  scrollbar-width: none;
+}
+html:has(.plan-page)::-webkit-scrollbar {
+  display: none;
+}
+
 /* Bible text: Lora, 18px by default (set by the text-size setting), line height 1.7, about 65 characters wide. */
 .scripture {
   font-family: var(--font-serif);
