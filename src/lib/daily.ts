@@ -19,3 +19,9 @@ export function greeting(date: Date, name: string): string {
 export function pickForDay<T>(items: T[], date: Date): T {
   return items[(dayOfYear(date) - 1) % items.length];
 }
+
+/** A verse that carries on into the next one ends with a comma, colon or dash: show that it continues instead of stopping dead. */
+export function tidyVerse(text: string): string {
+  const t = text.trim();
+  return /[,;:—–-]$/.test(t) ? `${t.replace(/[\s,;:—–-]+$/, '')}…` : t;
+}

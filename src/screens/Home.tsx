@@ -5,7 +5,8 @@ import { APP_NAME } from '../config.ts';
 import { BACKGROUNDS } from '../data/backgrounds.ts';
 import { BOOK_BY_CODE } from '../data/books.ts';
 import { VERSE_OF_DAY } from '../data/verseOfDay.ts';
-import { greeting, pickForDay } from '../lib/daily.ts';
+import { greeting, pickForDay, tidyVerse } from '../lib/daily.ts';
+import { togetherChapter } from '../lib/together.ts';
 import { usePlace } from '../lib/place.ts';
 import { usePrefs } from '../lib/prefs.ts';
 import { readPath } from '../lib/router.ts';
@@ -19,6 +20,7 @@ export function Home() {
   const verse = pickForDay(VERSE_OF_DAY, now);
   const image = pickForDay(BACKGROUNDS, now);
   const reference = `${BOOK_BY_CODE[verse.book].name} ${verse.chapter}:${verse.verse}`;
+  const together = togetherChapter(now);
 
   return (
     <div className="min-h-dvh">
@@ -43,7 +45,7 @@ export function Home() {
             <h1 className="text-3xl font-semibold leading-tight sm:text-4xl">{greeting(now, prefs.name)}</h1>
             <figure className="mt-5">
               <blockquote className="font-serif text-xl leading-relaxed [text-shadow:0_1px_8px_rgb(0_0_0/0.35)] sm:text-2xl">
-                {verse.text}
+                {tidyVerse(verse.text)}
               </blockquote>
               <figcaption className="mt-3 text-sm font-semibold uppercase tracking-wider opacity-90">{reference}</figcaption>
             </figure>
@@ -67,8 +69,11 @@ export function Home() {
         ) : (
           <LinkButton href="#/books">Open Bible</LinkButton>
         )}
-        <LinkButton href="#/community" variant="secondary">
-          Community
+        <LinkButton href="#/community" variant="secondary" className="flex-col gap-0.5">
+          <span>Community</span>
+          <span className="text-xs font-normal opacity-85">
+            Reading together today: {BOOK_BY_CODE[together.book].name} {together.chapter}
+          </span>
         </LinkButton>
       </main>
     </div>
