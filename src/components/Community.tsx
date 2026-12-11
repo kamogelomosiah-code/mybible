@@ -240,7 +240,7 @@ export function PostTile({ post, small = false }: { post: Post; small?: boolean 
   const size = small ? (n < 60 ? 'text-[13px]' : 'text-[10px]') : n < 70 ? 'text-[26px] sm:text-[30px]' : n < 150 ? 'text-[21px] sm:text-[24px]' : n < 280 ? 'text-[17px] sm:text-[19px]' : 'text-[15px] sm:text-[16px]';
   const abbr = TRANSLATION_BY_ID[post.translation]?.abbr ?? post.translation;
   return (
-    <div style={{ background: look.bg, color: look.ink }} className={`relative flex aspect-square flex-col items-center justify-center overflow-hidden text-center ${small ? 'p-3' : 'px-8 py-10 sm:px-12'}`}>
+    <div style={{ background: look.bg, color: look.ink }} className={`relative flex flex-col items-center justify-center overflow-hidden break-words text-center ${small ? 'aspect-square p-3' : 'min-h-[15rem] px-7 py-9 sm:min-h-[18rem] sm:px-12'}`}>
       {chapterPost && !small && (
         <span aria-hidden className="mb-1 font-serif text-5xl leading-none" style={{ color: look.accent }}>
           “
@@ -328,7 +328,7 @@ export function PostCard({ post, onDelete, linked = true, onComment }: { post: P
   const long = caption.length > 180;
 
   return (
-    <article className="overflow-hidden rounded-3xl bg-card">
+    <article className="overflow-hidden rounded-3xl bg-card ring-1 ring-line">
       <header className="flex items-center gap-3 px-4 py-3">
         <ProfileLink id={post.author}>
           <Avatar id={post.author} name={post.name} />
@@ -442,8 +442,8 @@ export function PostCard({ post, onDelete, linked = true, onComment }: { post: P
       <div className="px-4 pb-4">
         {likes.count > 0 && <p className="text-sm font-semibold">{likes.count === 1 ? '1 like' : `${likes.count.toLocaleString()} likes`}</p>}
         {caption && (
-          <p className={`mt-1 whitespace-pre-line text-[15px] leading-relaxed ${long && !expanded ? 'line-clamp-3' : ''}`}>
-            <ProfileLink id={post.author} className="mr-1.5 font-semibold">
+          <p className={`mt-1 whitespace-pre-line break-words text-[15px] leading-relaxed ${long && !expanded ? 'line-clamp-3' : ''}`}>
+            <ProfileLink id={post.author} className="mr-1.5 whitespace-nowrap font-semibold">
               {post.name}
             </ProfileLink>
             {caption}

@@ -17,7 +17,7 @@ export const dayHref = (plan: Plan, day: number) => (plan.days[day - 1] ? link(p
 /** A plan's picture (starter plans), or nothing. */
 export function PlanPicture({ name, className = '' }: { name?: string; className?: string }) {
   if (!name) return null;
-  return <img src={link(`/illustrations/${name}.svg`)} alt="" loading="lazy" className={`block w-full object-cover ${className}`} />;
+  return <img src={link(`/illustrations/${name}.svg`)} alt="" loading="lazy" className={`block ${/(^|\s)w-/.test(className) ? '' : 'w-full'} object-cover ${className}`} />;
 }
 
 export const daysText = (n: number) => (n === 1 ? '1 day' : `${n} days`);
