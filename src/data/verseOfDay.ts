@@ -352,7 +352,7 @@ export const VERSE_OF_DAY: DailyVerse[] = [
   { book: "ISA", chapter: 53, verse: 5, text: "But He was pierced for our transgressions, He was crushed for our iniquities; the punishment that brought us peace was upon Him, and by His stripes we are healed." },
   { book: "PSA", chapter: 28, verse: 7, text: "The LORD is my strength and my shield; my heart trusts in Him, and I am helped. Therefore my heart rejoices, and I give thanks to Him with my song." },
   { book: "PSA", chapter: 119, verse: 11, text: "I have hidden Your word in my heart that I might not sin against You." },
-  { book: "DEU", chapter: 33, verse: 27, text: "The eternal God is your dwelling place, and underneath are the everlasting arms. He drives out the enemy before you, giving the command, ‘Destroy him!’" },
+  { book: "PSA", chapter: 34, verse: 18, text: "The LORD is near to the brokenhearted; He saves the contrite in spirit." },
   { book: "LUK", chapter: 19, verse: 10, text: "For the Son of Man came to seek and to save the lost.”" },
   { book: "1PE", chapter: 2, verse: 9, text: "But you are a chosen people, a royal priesthood, a holy nation, a people for God’s own possession, to proclaim the virtues of Him who called you out of darkness into His marvelous light." },
   { book: "ISA", chapter: 64, verse: 8, text: "But now, O LORD, You are our Father; we are the clay, and You are the potter; we are all the work of Your hand." },
