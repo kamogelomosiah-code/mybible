@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dayOfYear, greeting, pickForDay } from './daily.ts';
+import { dayOfYear, greeting, pickForDay, tidyVerse } from './daily.ts';
 
 test('greeting changes at 12:00 and 18:00', () => {
   const at = (h: number, m = 0) => new Date(2026, 11, 5, h, m);
@@ -31,4 +31,10 @@ test('pickForDay is stable within a day and wraps around', () => {
   assert.equal(pickForDay(items, new Date(2026, 0, 1)), 0);
   assert.equal(pickForDay(items, new Date(2026, 11, 31)), 364);
   assert.equal(pickForDay(items, new Date(2028, 11, 31)), 0);
+});
+
+test('a verse that carries on ends with an ellipsis', () => {
+  assert.equal(tidyVerse('Trust in the LORD with all your heart,'), 'Trust in the LORD with all your heart…');
+  assert.equal(tidyVerse('You are loved;'), 'You are loved…');
+  assert.equal(tidyVerse('Jesus wept.'), 'Jesus wept.');
 });

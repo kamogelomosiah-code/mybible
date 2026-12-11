@@ -1,5 +1,5 @@
-import { ArrowRight, BookOpen, Compass, Settings as Gear, Share2, Users } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ArrowRight, BookOpen, Compass, Quote, Settings as Gear, Share2, Users } from 'lucide-react';
+import { useState } from 'react';
 import { BookGrid } from '../components/BookGrid.tsx';
 import { CommunityFeed } from '../components/Community.tsx';
 import { ActivePlanCard } from '../components/PlanParts.tsx';
@@ -9,7 +9,7 @@ import { TranslationChip } from '../components/TranslationPicker.tsx';
 import { APP_NAME } from '../config.ts';
 import { refName } from '../data/books.ts';
 import { VERSE_OF_DAY } from '../data/verseOfDay.ts';
-import { getAiVerseOfDay, greeting, pickForDay } from '../lib/daily.ts';
+import { greeting, pickForDay, tidyVerse } from '../lib/daily.ts';
 import { activePlans } from '../lib/planApi.ts';
 import { usePlans } from '../lib/planProgress.ts';
 import { usePlace } from '../lib/place.ts';
@@ -27,18 +27,7 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
   const plan = activePlans(usePlans().items)[0];
   const [sharing, setSharing] = useState(false);
   const [now] = useState(() => new Date());
-  const [daily, setDaily] = useState(() => ({ verse: pickForDay(VERSE_OF_DAY, now), aiSelected: false, unavailable: false }));
-  useEffect(() => {
-    const controller = new AbortController();
-    getAiVerseOfDay(controller.signal).then(
-      (verse) => setDaily({ verse, aiSelected: true, unavailable: false }),
-      (error: Error) => {
-        if (error.name !== 'AbortError') setDaily((current) => ({ ...current, unavailable: true }));
-      },
-    );
-    return () => controller.abort();
-  }, []);
-  const verse = daily.verse;
+  const verse = pickForDay(VERSE_OF_DAY, now);
   const reference = `${refName(verse.book)} ${verse.chapter}:${verse.verse}`;
 
   return (
@@ -59,26 +48,26 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
         <aside className="pt-6 lg:sticky lg:top-0 lg:self-start lg:pt-12">
           <h1 className="text-[1.9rem] font-semibold leading-tight tracking-tight sm:text-4xl">{greeting(now, prefs.name)}</h1>
 
-          <figure className="mt-5 rounded-[28px] bg-card p-6 sm:p-7">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-accent">
-              {daily.aiSelected ? 'AI-selected verse of the day' : 'Verse of the day'}
-            </p>
-            {daily.unavailable && <p className="mb-3 text-xs text-subtle">AI selection is unavailable; showing today’s scheduled verse.</p>}
-            <blockquote className="font-serif text-xl leading-relaxed sm:text-[1.4rem]">{verse.text}</blockquote>
-            <figcaption className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-              <span className="text-sm font-semibold text-subtle">{reference}</span>
+          <figure className="relative mt-5 overflow-hidden rounded-[32px] bg-gradient-to-br from-tonal via-card to-card p-7 shadow-sm ring-1 ring-line sm:p-9">
+            <Quote aria-hidden size={92} strokeWidth={1.5} className="pointer-events-none absolute -right-2 -top-2 rotate-180 text-accent opacity-[0.13]" />
+            <p className="relative text-xs font-semibold uppercase tracking-[0.2em] text-accent">Verse of the day</p>
+            <p className="relative mt-1 text-xs text-subtle">{now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+            <blockquote className="relative mt-5 font-serif text-[1.55rem] leading-[1.45] sm:text-[1.85rem]">{tidyVerse(verse.text)}</blockquote>
+            <div aria-hidden className="relative mt-6 h-1 w-12 rounded-full bg-accent" />
+            <figcaption className="relative mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+              <span className="text-base font-semibold">{reference}</span>
               <span className="-mr-2 flex items-center">
                 <button
                   onClick={() => setSharing(true)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-accent hover:bg-tonal"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium text-accent hover:bg-tonal"
                 >
-                  <Share2 size={15} /> Share
+                  <Share2 size={16} /> Share
                 </button>
                 <a
                   href={link(readPath(verse.book, verse.chapter, verse.verse))}
-                  className="inline-flex h-9 items-center gap-1 rounded-full px-3 text-sm font-medium text-accent hover:bg-tonal"
+                  className="inline-flex h-10 items-center gap-1 rounded-full bg-accent px-4 text-sm font-medium text-on-accent hover:brightness-110"
                 >
-                  Read <ArrowRight size={15} />
+                  Read <ArrowRight size={16} />
                 </a>
               </span>
             </figcaption>
