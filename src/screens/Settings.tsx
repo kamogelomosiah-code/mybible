@@ -1,10 +1,10 @@
 import { APP_NAME } from '../config.ts';
-import { ArrowLeft, Check } from 'lucide-react';
+import { ArrowLeft, Check, Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { IconLink, LinkButton, SecondaryButton, TopBar } from '../components/ui.tsx';
 import { setChapterIntro, useChapterIntro } from '../lib/chapterIntro.ts';
 import { usePrefs, updatePrefs } from '../lib/prefs.ts';
-import { ACCENTS, accentColors, DEFAULT_ACCENT, isAccent } from '../data/accents.ts';
+import { ACCENTS, accentColors, DEFAULT_ACCENT, isAccent, isCustomAccent } from '../data/accents.ts';
 import type { TextSize, Theme } from '../lib/types.ts';
 import { useAccount } from '../state/account.tsx';
 import { link } from '../lib/router.ts';
@@ -91,7 +91,7 @@ export function SettingsScreen() {
         </Section>
 
         <Section title="Accent colour">
-          <div role="radiogroup" aria-label="Accent colour" className="grid grid-cols-4 gap-3 sm:grid-cols-8">
+          <div role="radiogroup" aria-label="Accent colour" className="grid grid-cols-5 gap-2.5 sm:grid-cols-9">
             {ACCENTS.map((a) => {
               const chosen = (isAccent(prefs.accent) ? prefs.accent : DEFAULT_ACCENT) === a.id;
               return (
@@ -110,8 +110,26 @@ export function SettingsScreen() {
                 </button>
               );
             })}
+            <label
+              title="Your own colour"
+              className={`relative flex aspect-square cursor-pointer items-center justify-center rounded-full border-2 transition ${isCustomAccent(prefs.accent) ? 'border-ink' : 'border-transparent hover:border-line'}`}
+            >
+              <span
+                className="flex h-3/4 w-3/4 items-center justify-center rounded-full"
+                style={{ background: isCustomAccent(prefs.accent) ? accentColors(prefs.accent, prefs.theme).accent : 'conic-gradient(#e35d6a, #f0b06e, #e8d36a, #8fc79a, #7fcfd8, #8ab4f8, #c3a9f0, #e35d6a)' }}
+              >
+                {isCustomAccent(prefs.accent) ? <Check size={18} strokeWidth={3} style={{ color: accentColors(prefs.accent, prefs.theme).onAccent }} /> : <Plus size={18} strokeWidth={3} className="text-white drop-shadow" />}
+              </span>
+              <input
+                type="color"
+                aria-label="Choose your own colour"
+                value={isCustomAccent(prefs.accent) ? prefs.accent : '#8b6f47'}
+                onChange={(e) => updatePrefs({ accent: e.target.value })}
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              />
+            </label>
           </div>
-          <p className="mt-3 text-sm text-subtle">Colours buttons, links and highlights. It follows you to your other devices when you are signed in.</p>
+          <p className="mt-3 text-sm text-subtle">Tap the last circle to pick any colour; it is adjusted so text stays readable. Colours buttons, links and highlights. It follows you to your other devices when you are signed in.</p>
         </Section>
 
         <Section title="Before each chapter">

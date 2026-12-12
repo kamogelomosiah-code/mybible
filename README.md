@@ -1,23 +1,46 @@
-# Daily Bible
+# Daily Bible · V1.40
 
-A simple, clean Bible reader. Open it, see a greeting and a verse of the day, then go straight into the Bible and carry on where you left off.
-No clutter. (The name is a placeholder: set `VITE_APP_NAME` to change it.)
+**Live: [mybible.space](https://mybible.space/)**
 
-## What it does
+A calm, fast Bible app for everyday readers: 61 free translations, a verse of the day, reading plans, AI help that explains
+every chapter, and a small community, all on a phone-first design. Reading never needs an account.
+
+**Built with** React 19 · TypeScript · Vite · Tailwind CSS v4 · a small Node.js server · MasterAPI (accounts, storage, AI) ·
+OpenRouter or Gemini for AI · hosted on Render behind Cloudflare.
+
+## Features
 
 | | |
 | --- | --- |
-| **Home** | A plain, calm page: greeting and the verse of the day (on a wide screen they stay on the left while the books fill the right). Two tabs: **Read** (Continue reading, the translation picker, a "find a book" box and the books; tap a book to open it) and **Community** |
-| **Chapter overview** | Before a chapter, a short page: what is happening, the key verses and what they mean together, then **Start reading**. Written once per chapter by the AI and saved for everyone (`/api/guide`). Turn it off in Settings. Shows how many people are reading the same book right now |
-| **Bible reader** | The full chapter with small verse numbers, Previous / Next across books, the chapter picker in the title and the translation chip in the top bar. 61 free translations in 34 languages, searchable by name or language |
-| **Highlights** | Tap verses, pick a colour. Saved on the device at once; synced when signed in |
-| **Explain and translate (AI)** | Select verses → **Explain** to ask about their meaning, context or application. AI receives the full chapter so the answer can make sense of the selected verses. **Translate** translates selected verses into one of the catalogued languages. |
-| **Community** | Tap verses → **Share**: post them with what you understood. Vulgar language is rejected; posts remain in the community until their author removes them. Posting needs an account. Or **Send to a friend** |
-| **Save my place** | Book, chapter and the verse at the top of the screen, on the device at once and synced when signed in |
-| **Accounts** | Optional. Sign up / in / out with MasterAPI's own accounts. Reading, highlighting and Explain never need one |
-| **Settings and sharing** | Text size, light or dark, first name (shown on home and on your community posts). Share images have ten background and text themes with readable contrast. |
+| **Read** | Full chapters in 61 translations and 34 languages, highlights, and your place saved and synced |
+| **Chapter overview** | A short AI overview before each chapter (what's happening and the big idea), with more folded away |
+| **Chapter summary** | A button at the end of every chapter: the AI summarises it and speaks its message to you |
+| **Explain and translate** | Select verses and ask what they mean, their background or how to live them out |
+| **7 South African languages** | Summaries, sermons and Seasons of life in English, Afrikaans, isiZulu, isiXhosa, Sesotho, Setswana and Sepedi |
+| **Explore** | Reading plans (the entire Bible in a year or 6 months), Seasons of life (what the word says in grief, anxiety, money trouble and more), short AI sermons on any chapter, and short articles |
+| **Plans** | Each day has a drawn scene, the key verse, how to read it and a short guide |
+| **Community** | Share verses with what they meant to you; like, comment, follow and save |
+| **Make it yours** | Text size, light or dark, 8 accent colours or any colour you pick (kept readable) |
+| **Fast and findable** | Every page is prerendered with its own title, description and share image; sitemap, robots.txt and ads.txt |
 
-The look follows Material 3 with Poppins for the interface and Lora for Bible text.
+## Public Bible API
+
+The Bible text is open for other sites and apps to read (CORS allowed), as plain JSON:
+
+| Request | Returns |
+| --- | --- |
+| `GET /bibles/{translation}/books.json` | Chapters per book, e.g. `{"GEN":50,…}` |
+| `GET /bibles/{translation}/{BOOK}.json` | The whole book: `chapters[c][v]` is the text of chapter c+1, verse v+1 |
+| `GET /verse-of-day.json` | The verse-of-the-day list |
+
+Example: `https://mybible.space/bibles/BSB/JHN.json` (Berean Standard Bible, John). Translation ids are the folder names under `public/bibles/`.
+
+## Google tags and hosting
+
+- AdSense code and the `google-adsense-account` tag are on every page; `public/ads.txt` lists the publisher.
+- Set `GA_MEASUREMENT_ID` (e.g. `G-XXXX`) and/or `GOOGLE_SITE_VERIFICATION` on Render to add Google Analytics and the Search Console tag at build time.
+- Behind Cloudflare, pages may be kept at the edge for 10 minutes and served stale while the free Render server wakes
+  (add a Cloudflare Cache Rule: path not starting with `/api/` → eligible for cache). The bare `*.onrender.com` address redirects to the domain.
 
 ## Run it
 

@@ -26,3 +26,12 @@ test('only known accents are accepted', () => {
   assert.ok(!isAccent('hotpink') && !isAccent(null) && !isAccent('toString'));
   assert.equal(new Set(ACCENTS.map((a) => a.id)).size, ACCENTS.length);
 });
+
+test('a custom colour is accepted and kept readable', async () => {
+  const { isAccent, accentColors, contrast } = await import('./accents.ts');
+  assert.ok(isAccent('#ffee00') && !isAccent('#fff') && !isAccent('#gggggg'));
+  for (const hex of ['#ffee00', '#000000', '#ffffff', '#00ff88'] as const) {
+    assert.ok(contrast(accentColors(hex, 'light').accent, '#ffffff') >= 4.5, hex);
+    assert.ok(contrast(accentColors(hex, 'dark').accent, '#121212') >= 4.5, hex);
+  }
+});

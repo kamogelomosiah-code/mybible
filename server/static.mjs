@@ -73,6 +73,8 @@ export function createStatic(root) {
               // while the (free, sleeping) server wakes up or if it is down.
               'public, max-age=0, s-maxage=600, stale-while-revalidate=86400, stale-if-error=604800',
       'Last-Modified': found.st.mtime.toUTCString(),
+      // The Bible text is a small public API: any site may read it.
+      ...(urlPath.startsWith('/bibles/') ? { 'Access-Control-Allow-Origin': '*' } : {}),
       Vary: 'Accept-Encoding',
     };
     const gzip = COMPRESS.has(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] || '');

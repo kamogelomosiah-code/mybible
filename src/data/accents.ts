@@ -25,7 +25,20 @@ export const ACCENTS: AccentDef[] = [
 ];
 
 export const ACCENT_BY_ID = Object.fromEntries(ACCENTS.map((a) => [a.id, a])) as Record<AccentId, AccentDef>;
-export const isAccent = (v: unknown): v is AccentId => typeof v === 'string' && Object.hasOwn(ACCENT_BY_ID, v);
+/** A colour the reader picked themselves, as #rrggbb. */
+export type CustomAccent = `#${string}`;
+export type Accent = AccentId | CustomAccent;
+export const isCustomAccent = (v: unknown): v is CustomAccent => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+export const isAccent = (v: unknown): v is Accent => typeof v === 'string' && (Object.hasOwn(ACCENT_BY_ID, v) || isCustomAccent(v));
+
+/** Moves a colour toward `to` until it reads well (4.5:1) against `bg`. */
+function readable(hex: string, bg: string, to: string): string {
+  let c = hex.toLowerCase();
+  for (let t = 0.05; contrast(c, bg) < 4.5 && t <= 1; t += 0.05) c = mix(hex.toLowerCase(), to, t);
+  return c;
+}
+/** Light and dark versions of a custom colour, both readable. */
+const customDef = (hex: string): AccentDef => ({ id: 'brown', label: 'Custom', light: readable(hex, '#ffffff', '#000000'), dark: readable(hex, '#121212', '#ffffff') });
 
 /** The mix of two #rrggbb colours; t is how much of b (0 to 1). */
 export function mix(a: string, b: string, t: number): string {
@@ -52,15 +65,15 @@ export interface AccentColors {
 }
 
 /** The four colours the pages use for buttons, links and soft highlights. */
-export function accentColors(id: AccentId, theme: Theme): AccentColors {
-  const a = ACCENT_BY_ID[id];
+export function accentColors(id: Accent, theme: Theme): AccentColors {
+  const a = isCustomAccent(id) ? customDef(id) : ACCENT_BY_ID[id];
   return theme === 'dark'
     ? { accent: a.dark, onAccent: '#121212', tonal: mix(a.dark, '#121212', 0.78), onTonal: mix(a.dark, '#ffffff', 0.55) }
     : { accent: a.light, onAccent: '#ffffff', tonal: mix(a.light, '#ffffff', 0.84), onTonal: mix(a.light, '#000000', 0.6) };
 }
 
 /** CSS variables to set on the page for a choice, or null for the built-in warm brown (which the stylesheet already holds). */
-export function accentVars(id: AccentId, theme: Theme): Record<string, string> | null {
+export function accentVars(id: Accent, theme: Theme): Record<string, string> | null {
   if (id === DEFAULT_ACCENT) return null;
   const c = accentColors(id, theme);
   return { '--accent': c.accent, '--on-accent': c.onAccent, '--tonal': c.tonal, '--on-tonal': c.onTonal };

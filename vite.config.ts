@@ -9,6 +9,16 @@ import { homeTags, siteUrl } from './scripts/seo.mjs';
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ''), ...process.env };
   const appName = env.VITE_APP_NAME || 'Daily Bible';
+  // Optional Google tags, switched on by setting these on the host (e.g. Render's Environment page) before a build.
+  const gaId = /^G-[A-Z0-9]+$/.test(env.GA_MEASUREMENT_ID || '') ? env.GA_MEASUREMENT_ID : '';
+  const verify = (env.GOOGLE_SITE_VERIFICATION || '').replace(/[^\w-]/g, '');
+  const googleTags = [
+    verify && `<meta name="google-site-verification" content="${verify}" />`,
+    gaId &&
+      `<script async src="https://www.googletagmanager.com/gtag/js?id=${gaId}"></script>\n    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config','${gaId}');</script>`,
+  ]
+    .filter(Boolean)
+    .join('\n    ');
   return {
     base: (env.VITE_BASE || '/').replace(/\/?$/, '/'),
     plugins: [
@@ -17,7 +27,7 @@ export default defineConfig(({ mode }) => {
       {
         name: 'app-name-and-seo',
         transformIndexHtml: (html: string) =>
-          html.replace('%APP_NAME%', appName.replace(/[<&>"]/g, '')).replace(/<!--seo-->[\s\S]*?<!--\/seo-->/, `<!--seo-->\n    ${homeTags(env)}\n    <!--/seo-->`),
+          html.replace('%APP_NAME%', appName.replace(/[<&>"]/g, '')).replace('<!--google-->', googleTags).replace(/<!--seo-->[\s\S]*?<!--\/seo-->/, `<!--seo-->\n    ${homeTags(env)}\n    <!--/seo-->`),
       },
     ],
     define: { 'import.meta.env.VITE_APP_VERSION': JSON.stringify('V1.40'), 'import.meta.env.VITE_SITE_URL': JSON.stringify(siteUrl(env)) },

@@ -21,8 +21,20 @@ export interface PageMeta {
   noindex?: boolean;
 }
 
+let lastViewed = '';
+/** Tells Google Analytics (when it is on) about a page reached inside the app, once per address. */
+function pageView(title: string): void {
+  const gtag = (window as unknown as { gtag?: (...a: unknown[]) => void }).gtag;
+  const where = location.pathname + location.search;
+  if (!gtag || where === lastViewed) return;
+  const first = !lastViewed;
+  lastViewed = where;
+  if (!first) gtag('event', 'page_view', { page_title: title, page_location: location.href });
+}
+
 export function applySeo({ title, description, path = '', noindex = false }: PageMeta): void {
   document.title = title;
+  pageView(title);
   named('property', 'og:title').setAttribute('content', title);
   named('name', 'twitter:title').setAttribute('content', title);
   if (description) {

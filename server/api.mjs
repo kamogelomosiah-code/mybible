@@ -223,7 +223,7 @@ export function cleanProfile(input, now = Date.now()) {
         out.theme = v;
         break;
       case 'accent':
-        if (!['brown', 'blue', 'green', 'teal', 'purple', 'rose', 'orange', 'slate'].includes(v)) throw bad(k);
+        if (typeof v !== 'string' || !(['brown', 'blue', 'green', 'teal', 'purple', 'rose', 'orange', 'slate'].includes(v) || /^#[0-9a-f]{6}$/i.test(v))) throw bad(k);
         out.accent = v;
         break;
       default:
