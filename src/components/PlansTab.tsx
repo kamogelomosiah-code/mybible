@@ -2,6 +2,7 @@ import { ArrowRight, Clock, PenLine, Plus, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { ARTICLES } from '../data/explore.ts';
 import { STARTER_PLANS } from '../data/plans.ts';
+import { SermonsSection } from './Sermons.tsx';
 import { SeasonsSection } from './Seasons.tsx';
 import { ArticleCard } from '../screens/ArticleScreen.tsx';
 import { useMe } from '../lib/me.ts';
@@ -81,7 +82,30 @@ export function PlansTab() {
         </section>
       )}
 
+      {!following.has('bible-in-a-year') && !following.has('bible-in-6-months') && (
+        <section className="rounded-[28px] bg-tonal p-5 text-on-tonal sm:p-6">
+          <p className="text-xs font-semibold uppercase tracking-widest">Read the entire Bible</p>
+          <p className="mt-1 text-lg font-semibold leading-snug">Every chapter, Genesis to Revelation, with a short guide each day.</p>
+          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+            {[
+              ['bible-in-a-year', 'In a year', 'About 15 minutes a day'],
+              ['bible-in-6-months', 'In 6 months', 'About 25 minutes a day'],
+            ].map(([id, title, note]) => (
+              <a key={id} href={link(planPath(id))} className="flex items-center justify-between gap-3 rounded-2xl bg-page px-4 py-3 text-ink transition hover:brightness-95">
+                <span className="min-w-0">
+                  <span className="block font-semibold">{title}</span>
+                  <span className="block text-sm text-subtle">{note}</span>
+                </span>
+                <ArrowRight size={18} className="shrink-0 text-accent" />
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
+
       <SeasonsSection />
+
+      <SermonsSection />
 
       <section>
         <h2 className="mb-1 text-xl font-semibold">Read and reflect</h2>

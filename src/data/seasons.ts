@@ -1,3 +1,4 @@
+import type { Scene } from '../lib/scene.ts';
 // What the Bible says to people in different seasons and challenges of life: a short summary and the passages to read.
 
 export interface SeasonVerse {
@@ -18,11 +19,14 @@ export interface Season {
   /** A short prayer to finish with. */
   prayer: string;
   tone: string;
+  /** The drawn scene on its card. */
+  scene: Scene;
 }
 
 export const SEASONS: Season[] = [
   {
     id: 'grief',
+    scene: 'tomb',
     title: 'Grief and loss',
     tagline: 'When someone or something is gone',
     summary:
@@ -38,6 +42,7 @@ export const SEASONS: Season[] = [
   },
   {
     id: 'anxiety',
+    scene: 'sea',
     title: 'Anxiety and worry',
     tagline: 'When your mind will not rest',
     summary:
@@ -53,6 +58,7 @@ export const SEASONS: Season[] = [
   },
   {
     id: 'money',
+    scene: 'bread',
     title: 'Money trouble and job loss',
     tagline: 'When there is not enough',
     summary:
@@ -68,6 +74,7 @@ export const SEASONS: Season[] = [
   },
   {
     id: 'illness',
+    scene: 'dove',
     title: 'Sickness and pain',
     tagline: 'When your body is struggling',
     summary:
@@ -83,6 +90,7 @@ export const SEASONS: Season[] = [
   },
   {
     id: 'loneliness',
+    scene: 'desert',
     title: 'Loneliness',
     tagline: 'When you feel unseen',
     summary:
@@ -98,6 +106,7 @@ export const SEASONS: Season[] = [
   },
   {
     id: 'waiting',
+    scene: 'lamp',
     title: 'Waiting',
     tagline: 'When the answer is “not yet”',
     summary:
@@ -113,6 +122,7 @@ export const SEASONS: Season[] = [
   },
   {
     id: 'new-start',
+    scene: 'mountain',
     title: 'New beginnings',
     tagline: 'A new job, home, school or chapter',
     summary:
@@ -128,6 +138,7 @@ export const SEASONS: Season[] = [
   },
   {
     id: 'family',
+    scene: 'heart',
     title: 'Marriage and family',
     tagline: 'Love at home, in good days and hard',
     summary:
@@ -143,6 +154,7 @@ export const SEASONS: Season[] = [
   },
   {
     id: 'forgiveness',
+    scene: 'cross',
     title: 'Hurt and forgiveness',
     tagline: 'When someone has wronged you',
     summary:
@@ -158,6 +170,7 @@ export const SEASONS: Season[] = [
   },
   {
     id: 'guilt',
+    scene: 'shepherd',
     title: 'Guilt and failure',
     tagline: 'When you have fallen',
     summary:
@@ -173,6 +186,7 @@ export const SEASONS: Season[] = [
   },
   {
     id: 'doubt',
+    scene: 'fire',
     title: 'Doubt and questions',
     tagline: 'When faith feels thin',
     summary:
@@ -188,6 +202,7 @@ export const SEASONS: Season[] = [
   },
   {
     id: 'study',
+    scene: 'scroll',
     title: 'Exams, studies and work pressure',
     tagline: 'When the load is heavy',
     summary:
@@ -203,6 +218,7 @@ export const SEASONS: Season[] = [
   },
   {
     id: 'thanks',
+    scene: 'harp',
     title: 'Joy and thanksgiving',
     tagline: 'When life is good',
     summary:

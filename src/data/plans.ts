@@ -292,6 +292,17 @@ export const STARTER_PLANS: Plan[] = [
     days: spread(chaptersOf([...OLD_TESTAMENT, ...NEW_TESTAMENT]), 365),
   },
   {
+    id: 'bible-in-6-months',
+    title: 'The entire Bible in 6 months',
+    description: 'All 66 books and 1,189 chapters in 180 days, six or seven chapters a day.',
+    topic: 'big',
+    about:
+      'Every chapter of the Bible, from Genesis to Revelation, in six months. About seven chapters a day, around 25 minutes. Each day comes with a short guide to what you read, so the big story stays clear as you go. If you fall behind, keep going from where you are.',
+    helps: ['Read every chapter of the Bible in half a year', 'Keep the whole story in your head at once', 'Build a strong daily reading habit'],
+    illustration: 'whole-bible',
+    days: spread(chaptersOf([...OLD_TESTAMENT, ...NEW_TESTAMENT]), 180),
+  },
+  {
     id: 'peace-7',
     title: 'Peace when you’re anxious',
     description: 'Seven short passages for worried minds: where real peace comes from, and how to rest in it. Seven days.',

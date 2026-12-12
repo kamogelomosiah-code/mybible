@@ -74,7 +74,16 @@ const AI_KINDS = {
   question: '',
   translate: '',
   minister: '',
+  sermon: '',
 };
+/** A short sermon built around one chapter. */
+const SERMON_SYSTEM = [
+  'You are a faithful, warm preacher. Write a short sermon (about 350 to 450 words) built around the chapter you are given, for everyday readers.',
+  'Start with a title on its own line, then a short opening that connects to ordinary life.',
+  'Give three points, each on its own line starting with 1., 2. and 3., each drawn from specific verses (name them, e.g. v. 5) and explained simply.',
+  'Then a short paragraph applying it to the listener today, and end with a two or three line prayer starting with "Prayer:".',
+  'Plain words a 14 year old understands. Stay faithful to the text and mainstream Christian teaching. Do not invent facts or quotes. No pressure or guilt.',
+].join(' ');
 /** The chapter summary at the end of a chapter: it explains the chapter and speaks its message to the reader. */
 const MINISTER_SYSTEM = [
   'You are a warm, faithful Bible teacher. Summarise the chapter you are given and minister its message to the reader.',
@@ -1070,13 +1079,15 @@ export function createApi({
     const translation = typeof body.translation === 'string' ? body.translation.slice(0, 40) : '';
     const prompt = kind === 'translate'
       ? `Translate this ${body.plain ? 'Bible reflection' : 'Bible passage'} into ${targetLanguage}. Preserve its meaning, tone and paragraph breaks. Return only the translation, with no commentary${body.plain ? ' and no title' : ''}.\n\n${body.plain ? '' : `${reference}${translation ? ` (${translation})` : ''}:\n`}"${text}"`
-      : kind === 'minister'
+      : kind === 'minister' || kind === 'sermon'
         ? `${reference}${translation ? ` (${translation})` : ''}:\n"${text}"${targetLanguage && targetLanguage !== 'English' ? `\n\nWrite the whole answer in ${targetLanguage}.` : ''}`
         : await explainPrompt({ guides, body, kind, reference, translation, text, context, question });
     const system = kind === 'translate'
       ? 'Translate Bible passages and reflections faithfully into the requested language. Preserve meaning and tone. Return only the translation.'
       : kind === 'minister'
         ? MINISTER_SYSTEM
+        : kind === 'sermon'
+          ? SERMON_SYSTEM
         : AI_SYSTEM;
     const stream = await ai.stream({ prompt, system });
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', ...cors });

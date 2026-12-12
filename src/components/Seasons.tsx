@@ -6,6 +6,7 @@ import { SEASONS, type Season } from '../data/seasons.ts';
 import { useAiAvailable } from '../lib/ai.ts';
 import { link, readPath } from '../lib/router.ts';
 import { AiParagraphs, LanguageChips, useAiText, useLanguage } from './AiWords.tsx';
+import { ChapterIllustration } from './ChapterIllustration.tsx';
 import { Sheet } from './Sheet.tsx';
 
 export function SeasonsSection() {
@@ -19,11 +20,11 @@ export function SeasonsSection() {
           <li key={s.id}>
             <button
               onClick={() => setOpen(s)}
-              className="flex h-full w-full flex-col rounded-3xl bg-card p-4 text-left transition hover:bg-tonal/60 active:scale-[0.98]"
+              className="flex h-full w-full flex-col overflow-hidden rounded-3xl bg-card text-left transition hover:bg-tonal/60 active:scale-[0.98]"
             >
-              <span aria-hidden className="mb-3 block h-1.5 w-10 rounded-full" style={{ background: s.tone }} />
-              <span className="font-semibold leading-snug">{s.title}</span>
-              <span className="mt-1 text-[13px] leading-snug text-subtle">{s.tagline}</span>
+              <ChapterIllustration scene={s.scene} className="block aspect-[16/9] w-full" />
+              <span className="px-4 pt-3 font-semibold leading-snug">{s.title}</span>
+              <span className="mt-1 px-4 pb-4 text-[13px] leading-snug text-subtle">{s.tagline}</span>
             </button>
           </li>
         ))}
@@ -44,6 +45,7 @@ function SeasonSheet({ season, onClose }: { season: Season; onClose: () => void 
   return (
     <Sheet title={season.title} onClose={onClose}>
       <div className="space-y-5">
+        <ChapterIllustration scene={season.scene} className="block aspect-[16/7] w-full rounded-2xl" />
         {ai && <LanguageChips value={lang} onChange={setLang} disabled={t.loading} />}
         {translating ? (
           t.error ? (
