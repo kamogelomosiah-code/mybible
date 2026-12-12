@@ -29,7 +29,7 @@ const font = (w) => `data:font/woff2;base64,${readFileSync(join(root, `node_modu
        ${icon(300)}
        <div><div style="font-size:84px;font-weight:600;color:#1f1f1f;line-height:1.1">Daily Bible</div>
        <div style="margin-top:22px;font-size:36px;color:#6b6b6b;line-height:1.35">Read the Bible online.<br>Simple, free, no ads.</div>
-       <div style="margin-top:36px;width:96px;height:8px;border-radius:4px;background:#8b6f47"></div></div>
+       <div style="margin-top:36px;width:96px;height:8px;border-radius:4px;background:#e11d48"></div></div>
      </div>`,
     1200,
     630,
