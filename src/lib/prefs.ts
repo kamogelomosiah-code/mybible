@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { DEFAULT_TRANSLATION } from '../config.ts';
 import { DEFAULT_ACCENT, isAccent } from '../data/accents.ts';
 import { TRANSLATION_BY_ID } from '../data/translations.ts';
+import { isBookmark } from './bookmarkRef.ts';
 import type { Prefs, TextSize } from './types.ts';
 
 export const TEXT_PX: Record<TextSize, number> = { small: 16, medium: 18, large: 21 };
@@ -21,6 +22,7 @@ function load(): Prefs {
       textSize: saved.textSize in TEXT_PX ? saved.textSize : base.textSize,
       theme: saved.theme === 'dark' || saved.theme === 'light' ? saved.theme : base.theme,
       accent: isAccent(saved.accent) ? saved.accent : DEFAULT_ACCENT,
+      bookmark: isBookmark(saved.bookmark) ? saved.bookmark : '',
       name: typeof saved.name === 'string' ? saved.name : '',
       translation: TRANSLATION_BY_ID[saved.translation] ? saved.translation : DEFAULT_TRANSLATION,
       updatedAt: Number(saved.updatedAt) || 0,
@@ -42,7 +44,7 @@ function commit(next: Prefs) {
 export const getPrefs = (): Prefs => current;
 
 /** The user changed a setting. */
-export function updatePrefs(patch: Partial<Pick<Prefs, 'textSize' | 'theme' | 'accent' | 'name' | 'translation'>>): void {
+export function updatePrefs(patch: Partial<Pick<Prefs, 'textSize' | 'theme' | 'accent' | 'bookmark' | 'name' | 'translation'>>): void {
   commit({ ...current, ...patch, updatedAt: Date.now() });
 }
 

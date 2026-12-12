@@ -1,6 +1,8 @@
 import { Check, Send } from 'lucide-react';
 import { useState } from 'react';
 import { refName } from '../data/books.ts';
+import { useMe } from '../lib/me.ts';
+import { canPost, VerifyGate } from './VerifyGate.tsx';
 import { createPost, feedChanged } from '../lib/community.ts';
 import { link, postPath } from '../lib/router.ts';
 import { ShareAs } from './ShareAs.tsx';
@@ -11,6 +13,7 @@ export function ThoughtSheet({ book, chapter, translation, onClose }: { book: st
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const me = useMe();
   const [posted, setPosted] = useState<string | null>(null);
   const reference = `${refName(book)} ${chapter}`;
 
@@ -63,7 +66,7 @@ export function ThoughtSheet({ book, chapter, translation, onClose }: { book: st
           />
           <p className="mb-3 text-right text-xs text-muted">{note.length}/600</p>
           {error && <p className="mb-2 text-sm font-medium text-[#b3261e] dark:text-[#f2b8b5]">{error}</p>}
-          <ShareAs action="Share with the community" icon={<Send size={18} />} busy={busy} onShare={post} />
+          {me && !canPost(me) ? <VerifyGate me={me} /> : <ShareAs action="Share with the community" icon={<Send size={18} />} busy={busy} onShare={post}  />}
           <p className="mt-3 text-xs text-muted">Please keep it kind. Posts with rude words aren’t shared.</p>
         </>
       )}

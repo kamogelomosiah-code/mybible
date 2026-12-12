@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, Compass, Quote, Settings as Gear, Share2, Users } from 'lucide-react';
+import { ArrowRight, Bookmark, BookOpen, Compass, Quote, Settings as Gear, Share2, Users } from 'lucide-react';
 import { useState } from 'react';
 import { BookGrid } from '../components/BookGrid.tsx';
 import { CommunityFeed } from '../components/Community.tsx';
@@ -14,6 +14,7 @@ import { activePlans } from '../lib/planApi.ts';
 import { usePlans } from '../lib/planProgress.ts';
 import { usePlace } from '../lib/place.ts';
 import { usePrefs } from '../lib/prefs.ts';
+import { parseBookmark } from '../lib/bookmarkRef.ts';
 import { link, readPath } from '../lib/router.ts';
 
 /**
@@ -23,6 +24,7 @@ import { link, readPath } from '../lib/router.ts';
  */
 export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
   const prefs = usePrefs();
+  const mark = parseBookmark(prefs.bookmark ?? '');
   const place = usePlace();
   const plan = activePlans(usePlans().items)[0];
   const [sharing, setSharing] = useState(false);
@@ -86,6 +88,23 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
                 </span>
               </span>
               <ArrowRight size={18} className="shrink-0 opacity-80" />
+            </a>
+          )}
+
+          {mark && (
+            <a
+              href={link(readPath(mark.book, mark.chapter, mark.verse))}
+              className="mt-3 flex items-center gap-4 rounded-[28px] bg-card px-6 py-3.5 transition hover:bg-tonal/60 active:scale-[0.99]"
+            >
+              <Bookmark size={20} fill="currentColor" className="shrink-0 text-accent" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-semibold">Your bookmark</span>
+                <span className="block text-sm text-subtle">
+                  {refName(mark.book)} {mark.chapter}
+                  {mark.verse ? `:${mark.verse}` : ''}
+                </span>
+              </span>
+              <ArrowRight size={18} className="shrink-0 text-muted" />
             </a>
           )}
 

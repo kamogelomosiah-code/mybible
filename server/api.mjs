@@ -226,6 +226,10 @@ export function cleanProfile(input, now = Date.now()) {
         if (typeof v !== 'string' || !(['brown', 'blue', 'green', 'teal', 'purple', 'rose', 'orange', 'slate'].includes(v) || /^#[0-9a-f]{6}$/i.test(v))) throw bad(k);
         out.accent = v;
         break;
+      case 'bookmark':
+        if (typeof v !== 'string' || !(v === '' || /^[0-9A-Z]{3}\.\d{1,3}(\.\d{1,3})?$/.test(v))) throw bad(k);
+        out.bookmark = v;
+        break;
       default:
         throw new HttpError(400, 'profile/invalid', `Unknown field ${k}`);
     }
@@ -739,9 +743,52 @@ export function createApi({
     return { uid, name, ...verse, note, ...(style ? { style } : {}), ...(group ? { group } : {}), createdAt: now() };
   }
 
+  // Posting to the main community board needs a verified reader: readers ask, and an admin approves them.
+  const VERIFY = 'bible-verified';
+  const noVerify = () => ({ verified: {}, pending: [] });
+  const verifyState = async (user) => {
+    if (isAdmin(user)) return 'verified';
+    const v = await kv.get(VERIFY, noVerify);
+    const uid = uidOf(user);
+    return v.verified[uid] ? 'verified' : v.pending.some((p) => p.uid === uid) ? 'pending' : 'none';
+  };
+  async function requestVerify(req, body) {
+    const user = await requireUser(req);
+    const uid = uidOf(user);
+    const name = clean(body.name, 60) || clean(((await master.kvGet(profileKey(uid)).catch(() => null)) ?? {}).name, 60);
+    const note = clean(body.note, 300);
+    if (note) await checkWords(note);
+    if ((await verifyState(user)) !== 'none') return { verify: await verifyState(user) };
+    await kv.update(VERIFY, noVerify, (r) => ({ ...r, pending: [{ uid, aid: aidOf(uid), email: user.email, name, note, at: now() }, ...r.pending.filter((p) => p.uid !== uid)].slice(0, 2000) }));
+    return { verify: 'pending' };
+  }
+  async function adminOnly(req) {
+    const user = await requireUser(req);
+    if (!isAdmin(user)) throw new HttpError(403, 'admin/only', 'Only the site’s admins can do that');
+    return user;
+  }
+  async function pendingVerify(req) {
+    await adminOnly(req);
+    return { readers: (await kv.get(VERIFY, noVerify)).pending.map(({ aid, email, name, note, at }) => ({ id: aid, email, name, note, at })) };
+  }
+  async function reviewVerify(req, aid, body) {
+    await adminOnly(req);
+    const approve = body.decision === 'approve';
+    let found = false;
+    await kv.update(VERIFY, noVerify, (r) => {
+      const p = r.pending.find((x) => x.aid === aid);
+      if (!p) return undefined;
+      found = true;
+      return { pending: r.pending.filter((x) => x.aid !== aid), verified: approve ? { ...r.verified, [p.uid]: now() } : r.verified };
+    });
+    if (!found) throw new HttpError(404, 'verify/not-found', 'That request is no longer waiting');
+    return { ok: true };
+  }
+
   async function createPost(req, body) {
     const user = await requireUser(req);
     const uid = uidOf(user);
+    if ((await verifyState(user)) !== 'verified') throw new HttpError(403, 'post/not-verified', 'Ask to be verified before posting to the community board');
     const fields = await postFields(user, body);
     const doc = await master.dataCreate(POSTS, fields);
     const id = String(doc.id ?? doc._id);
@@ -758,7 +805,37 @@ export function createApi({
   const myGroupsKey = (key) => `bible-my-groups-${key}`;
   const groupsPerUser = createLimiter(3, 24 * 60 * MINUTE, now);
 
-  async function groupSummary(d, viewer) {
+  /** Communities wait for an admin before anyone else sees them. Older ones (no status) count as approved. */
+  // Kept in one list ({ ids: waiting, rejected }), since stored communities can't be edited.
+  const GROUPS_PENDING = 'bible-groups-pending';
+  const noReview = () => ({ ids: [], rejected: [] });
+  const groupReviews = () => kv.get(GROUPS_PENDING, noReview);
+  const groupStatus = (d, rev) => {
+    const id = String(d.id ?? d._id);
+    return rev.ids.includes(id) ? 'pending' : (rev.rejected ?? []).includes(id) ? 'rejected' : 'approved';
+  };
+  async function approvedGroup(id) {
+    const g = await master.dataGet(GROUPS, id);
+    if (!g || groupStatus(g, await groupReviews()) !== 'approved') throw new HttpError(404, 'group/not-found', 'That community isn’t open yet');
+    return g;
+  }
+  async function pendingGroups(req) {
+    await adminOnly(req);
+    const rev = await groupReviews();
+    const docs = (await Promise.all(rev.ids.map((id) => master.dataGet(GROUPS, id).catch(() => null)))).filter(Boolean);
+    return { groups: await Promise.all(docs.map((d) => groupSummary(d, {}, rev))) };
+  }
+  async function reviewGroup(req, id, body) {
+    await adminOnly(req);
+    const doc = await master.dataGet(GROUPS, id);
+    if (!doc) throw new HttpError(404, 'group/not-found', 'That community isn’t here any more');
+    const status = body.decision === 'approve' ? 'approved' : 'rejected';
+    await kv.update(GROUPS_PENDING, noReview, (r) => ({ ids: r.ids.filter((x) => x !== id), rejected: status === 'rejected' ? [id, ...(r.rejected ?? [])].slice(0, 2000) : (r.rejected ?? []).filter((x) => x !== id) }));
+    if (status === 'approved') await kv.update(GROUPS_INDEX, noItems, (r) => (r.items.some((x) => x.id === id) ? undefined : { items: [{ id, at: now() }, ...r.items].slice(0, 5000) }));
+    return { ok: true, status };
+  }
+
+  async function groupSummary(d, viewer, rev) {
     const id = String(d.id ?? d._id);
     const [members, posts] = await Promise.all([kv.get(groupMembersKey(id), () => ({ by: [] })), kv.get(groupPostsKey(id), noItems)]);
     return {
@@ -772,6 +849,7 @@ export function createApi({
       posts: posts.items.length,
       joined: Boolean(viewer.key && members.by.includes(viewer.key)),
       mine: Boolean(viewer.uid && d.uid === viewer.uid),
+      status: groupStatus(d, rev ?? (await groupReviews())),
       createdAt: d.createdAt,
     };
   }
@@ -781,14 +859,18 @@ export function createApi({
     const page = Math.max(1, Math.min(50, Math.floor(Number(url.searchParams.get('page'))) || 1));
     const ids = url.searchParams.get('mine') ? (viewer.key ? (await kv.get(myGroupsKey(viewer.key), noIds)).ids : []) : (await kv.get(GROUPS_INDEX, noItems)).items.map((x) => x.id);
     const slice = ids.slice((page - 1) * PAGE, page * PAGE);
-    const docs = (await Promise.all(slice.map((id) => master.dataGet(GROUPS, id).catch(() => null)))).filter(Boolean);
-    return { groups: await Promise.all(docs.map((d) => groupSummary(d, viewer))), more: ids.length > page * PAGE };
+    const rev = await groupReviews();
+    const docs = (await Promise.all(slice.map((id) => master.dataGet(GROUPS, id).catch(() => null)))).filter(
+      (d) => d && (groupStatus(d, rev) === 'approved' || (viewer.uid && d.uid === viewer.uid)),
+    );
+    return { groups: await Promise.all(docs.map((d) => groupSummary(d, viewer, rev))), more: ids.length > page * PAGE };
   }
 
   async function getGroup(req, id, url) {
     const doc = await master.dataGet(GROUPS, id);
     if (!doc) throw new HttpError(404, 'group/not-found', 'That community isn’t here any more');
     const viewer = await viewerOf(req);
+    if (groupStatus(doc, await groupReviews()) !== 'approved' && !viewer.admin && doc.uid !== viewer.uid) throw new HttpError(404, 'group/not-found', 'That community isn’t open yet');
     const page = Math.max(1, Math.min(50, Math.floor(Number(url.searchParams.get('page'))) || 1));
     const index = (await kv.get(groupPostsKey(id), noItems)).items;
     const docs = await postsById(index.slice((page - 1) * PAGE, page * PAGE).map((x) => x.id));
@@ -812,10 +894,12 @@ export function createApi({
     await checkWords(title, description);
     if (!groupsPerUser.hit(uid) && !isAdmin(user)) throw new HttpError(429, 'group/too-many', 'You’ve started a few communities today. Try again tomorrow');
     const style = VERSE_STYLES.includes(body.style) ? body.style : 'sand';
-    const fields = { uid, ownerName, title, description, style, createdAt: now() };
+    const status = isAdmin(user) ? 'approved' : 'pending';
+    const fields = { uid, ownerName, title, description, style, status, createdAt: now() };
     const doc = await master.dataCreate(GROUPS, fields);
     const id = String(doc.id ?? doc._id);
-    await kv.update(GROUPS_INDEX, noItems, (r) => ({ items: [{ id, at: fields.createdAt }, ...r.items].slice(0, 5000) }));
+    if (status === 'approved') await kv.update(GROUPS_INDEX, noItems, (r) => ({ items: [{ id, at: fields.createdAt }, ...r.items].slice(0, 5000) }));
+    else await kv.update(GROUPS_PENDING, noReview, (r) => ({ ...r, ids: [id, ...r.ids].slice(0, 2000) }));
     await setMember(`u-${aidOf(uid)}`, id, true);
     await savePublicProfile(uid, { name: clean(body.name, 60) || undefined });
     return { group: await groupSummary({ ...fields, ...doc }, { uid, key: `u-${aidOf(uid)}` }) };
@@ -824,7 +908,7 @@ export function createApi({
   async function joinGroup(req, id, body) {
     const viewer = await viewerOf(req);
     if (!viewer.key) throw new HttpError(400, 'group/no-reader', 'Refresh the page and try again');
-    if (!(await master.dataGet(GROUPS, id))) throw new HttpError(404, 'group/not-found', 'That community isn’t here any more');
+    await approvedGroup(id);
     if (!likesPerIp.hit(clientIp(req))) throw new HttpError(429, 'group/too-many', 'Too many taps for now. Try again later');
     const want = body.join !== false;
     const saved = await setMember(viewer.key, id, want);
@@ -834,8 +918,7 @@ export function createApi({
   async function postInGroup(req, id, body) {
     const user = await requireUser(req);
     const uid = uidOf(user);
-    const group = await master.dataGet(GROUPS, id);
-    if (!group) throw new HttpError(404, 'group/not-found', 'That community isn’t here any more');
+    await approvedGroup(id);
     const fields = await postFields(user, body, { group: id });
     const doc = await master.dataCreate(GROUP_POSTS, fields);
     const pid = String(doc.id ?? doc._id);
@@ -852,6 +935,7 @@ export function createApi({
     if (doc.uid !== uidOf(user) && !isAdmin(user)) throw new HttpError(403, 'group/not-yours', 'Only the person who started it can close it');
     await master.dataRemove(GROUPS, id);
     await kv.update(GROUPS_INDEX, noItems, (r) => ({ items: r.items.filter((x) => x.id !== id) }));
+    await kv.update(GROUPS_PENDING, noReview, (r) => (r.ids.includes(id) ? { ...r, ids: r.ids.filter((x) => x !== id) } : undefined));
     return { ok: true };
   }
 
@@ -1160,8 +1244,17 @@ export function createApi({
       }
       if (url.pathname === '/api/me' && req.method === 'GET') {
         const user = await requireUser(req);
-        return send(res, 200, { author: aidOf(uidOf(user)), admin: isAdmin(user), pending: isAdmin(user) ? (await plansIndex()).pending.length : 0 }, cors), true;
+        const admin = isAdmin(user);
+        const waiting = admin ? (await plansIndex()).pending.length + (await groupReviews()).ids.length + (await kv.get(VERIFY, noVerify)).pending.length : 0;
+        return send(res, 200, { author: aidOf(uidOf(user)), admin, pending: waiting, verify: await verifyState(user) }, cors), true;
       }
+      if (url.pathname === '/api/verify' && req.method === 'POST') return send(res, 200, await requestVerify(req, await readBody(req)), cors), true;
+      if (url.pathname === '/api/admin/verify' && req.method === 'GET') return send(res, 200, await pendingVerify(req), cors), true;
+      const verifyId = /^\/api\/admin\/verify\/([0-9a-f]{20})$/.exec(url.pathname);
+      if (verifyId && req.method === 'POST') return send(res, 200, await reviewVerify(req, verifyId[1], await readBody(req)), cors), true;
+      if (url.pathname === '/api/admin/groups' && req.method === 'GET') return send(res, 200, await pendingGroups(req), cors), true;
+      const groupReview = /^\/api\/admin\/groups\/([A-Za-z0-9_-]{1,64})$/.exec(url.pathname);
+      if (groupReview && req.method === 'POST') return send(res, 200, await reviewGroup(req, groupReview[1], await readBody(req)), cors), true;
       if (url.pathname === '/api/admin/plans' && req.method === 'GET') return send(res, 200, await pendingPlans(req), cors), true;
       const reviewId = /^\/api\/admin\/plans\/([A-Za-z0-9_-]{1,64})$/.exec(url.pathname);
       if (reviewId && req.method === 'POST') return send(res, 200, await reviewPlan(req, reviewId[1], await readBody(req)), cors), true;

@@ -2,12 +2,14 @@
 // review the plans readers share. Asked once per sign-in.
 import { useEffect, useState } from 'react';
 import { useAccount } from '../state/account.tsx';
-import { meStatus } from './planApi.ts';
+import { meStatus, type VerifyState } from './planApi.ts';
 
 export interface Me {
   author: string;
   admin: boolean;
   pending: number;
+  /** Whether they may post to the community board. */
+  verify?: VerifyState;
 }
 
 let cache: { uid: string; me: Promise<Me | null> } | null = null;

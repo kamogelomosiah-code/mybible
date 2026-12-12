@@ -36,6 +36,7 @@ export function GroupCard({ group }: { group: Group }) {
         <span className="mt-0.5 block text-xs text-muted">
           {membersText(group.members)} · {group.posts === 1 ? '1 post' : `${group.posts} posts`}
           {group.joined ? ' · Joined' : ''}
+          {group.status === 'pending' ? ' · Waiting for approval' : group.status === 'rejected' ? ' · Not approved' : ''}
         </span>
       </span>
     </a>
@@ -176,7 +177,7 @@ export function NewGroupScreen() {
       <main className="mx-auto max-w-xl space-y-6 px-5 pt-8">
         <div className="flex items-center gap-4">
           <GroupBadge group={{ title: title || 'C', style }} size={64} />
-          <p className="text-sm leading-relaxed text-subtle">Like a church noticeboard: members share news, prayer requests and verses, and you look after what is posted.</p>
+          <p className="text-sm leading-relaxed text-subtle">Like a church noticeboard: members share news, prayer requests and verses, and you look after what is posted. The admin verifies each new community before it opens to everyone.</p>
         </div>
         <label className="block">
           <span className="mb-1.5 block text-sm font-medium">Name</span>
@@ -304,7 +305,14 @@ export function GroupScreen({ id }: { id: string }) {
           </div>
         </section>
 
-        {(group.joined || group.mine) && <Composer group={group} onPosted={(p) => setData((d) => (d ? { ...d, posts: [p, ...d.posts], group: { ...d.group, posts: d.group.posts + 1 } } : d))} />}
+        {group.status && group.status !== 'approved' && (
+          <p className="mb-4 rounded-2xl bg-tonal p-4 text-[15px] leading-relaxed text-on-tonal">
+            {group.status === 'pending'
+              ? 'Your community is waiting for the admin to verify it. Once approved it appears for everyone, and members can join and post.'
+              : 'The admin did not approve this community. You can close it and start again with more details.'}
+          </p>
+        )}
+        {(group.status ?? 'approved') === 'approved' && (group.joined || group.mine) && <Composer group={group} onPosted={(p) => setData((d) => (d ? { ...d, posts: [p, ...d.posts], group: { ...d.group, posts: d.group.posts + 1 } } : d))} />}
 
         <h2 className="mb-3 mt-8 px-1 text-base font-semibold">Posts</h2>
         {posts.length === 0 ? (

@@ -4,8 +4,9 @@ import { daysText, PlanPicture } from '../components/PlanParts.tsx';
 import { IconLink, TopBar } from '../components/ui.tsx';
 import { useMe, refreshMe } from '../lib/me.ts';
 import { dayLabel, type Plan } from '../lib/plan.ts';
-import { pendingPlans, reviewPlan } from '../lib/planApi.ts';
-import { link, profilePath } from '../lib/router.ts';
+import { pendingPlans, pendingReaders, reviewGroup, reviewPlan, reviewReader, type VerifyRequest } from '../lib/planApi.ts';
+import { pendingGroups, type Group } from '../lib/community.ts';
+import { groupPath, link, profilePath } from '../lib/router.ts';
 import { timeAgo } from '../lib/time.ts';
 import { useAccount } from '../state/account.tsx';
 
@@ -85,16 +86,18 @@ export function AdminScreen() {
             <ArrowLeft size={22} />
           </IconLink>
         }
-        title={<span className="text-base font-semibold">Review plans</span>}
+        title={<span className="text-base font-semibold">Admin review</span>}
       />
       <main className="mx-auto max-w-2xl px-5 pt-8 lg:pt-12">
         <div className="mb-6 flex items-start gap-3">
           <ShieldCheck size={24} className="mt-0.5 shrink-0 text-accent" />
           <p className="text-[15px] leading-relaxed text-subtle">
-            Plans readers share appear for everyone only after you approve them. Check the title, description and readings, then approve or decline. If you decline, say why: the
+            New communities, readers asking to post on the board, and shared plans all wait here for you. Plans readers share appear for everyone only after you approve them. Check the title, description and readings, then approve or decline. If you decline, say why: the
             author sees your note.
           </p>
         </div>
+        {me?.admin && <ReviewQueues />}
+        <h2 className="mb-3 mt-10 text-lg font-semibold">Plans</h2>
         {body}
       </main>
     </div>
@@ -188,5 +191,92 @@ function ReviewCard({ plan, onDecide }: { plan: Plan; onDecide: (plan: Plan, app
         </div>
       </div>
     </article>
+  );
+}
+
+/** Communities and readers waiting to be verified. */
+function ReviewQueues() {
+  const [groups, setGroups] = useState<Group[] | null>(null);
+  const [readers, setReaders] = useState<VerifyRequest[] | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    pendingGroups().then(setGroups, (e) => setError((e as Error).message));
+    pendingReaders().then(setReaders, (e) => setError((e as Error).message));
+  }, []);
+  const act = async (run: () => Promise<unknown>, after: () => void) => {
+    try {
+      await run();
+      refreshMe();
+      after();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  const buttons = (yes: () => void, no: () => void) => (
+    <div className="mt-3 flex gap-2">
+      <button onClick={yes} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-accent px-5 text-sm font-semibold text-on-accent">
+        <Check size={16} /> Verify
+      </button>
+      <button onClick={no} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-tonal px-4 text-sm font-medium text-on-tonal">
+        <X size={16} /> Decline
+      </button>
+    </div>
+  );
+  return (
+    <div className="space-y-8">
+      {error && <p className="text-sm font-medium text-[#b3261e] dark:text-[#f2b8b5]">{error}</p>}
+      <section>
+        <h2 className="mb-3 text-lg font-semibold">Communities</h2>
+        {!groups ? (
+          <div className="h-20 animate-pulse rounded-3xl bg-card" />
+        ) : groups.length === 0 ? (
+          <p className="rounded-3xl bg-card px-5 py-6 text-center text-sm text-subtle">No communities waiting.</p>
+        ) : (
+          <ul className="space-y-3">
+            {groups.map((g) => (
+              <li key={g.id} className="rounded-3xl bg-card p-4">
+                <a href={link(groupPath(g.id))} className="font-semibold hover:underline">
+                  {g.title}
+                </a>
+                <p className="text-sm text-subtle">
+                  Started by {g.ownerName} · {timeAgo(g.createdAt)}
+                </p>
+                {g.description && <p className="mt-2 whitespace-pre-line text-[15px] leading-relaxed">{g.description}</p>}
+                {buttons(
+                  () => act(() => reviewGroup(g.id, 'approve'), () => setGroups((l) => l?.filter((x) => x.id !== g.id) ?? null)),
+                  () => act(() => reviewGroup(g.id, 'reject'), () => setGroups((l) => l?.filter((x) => x.id !== g.id) ?? null)),
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section>
+        <h2 className="mb-3 text-lg font-semibold">Readers asking to post</h2>
+        {!readers ? (
+          <div className="h-20 animate-pulse rounded-3xl bg-card" />
+        ) : readers.length === 0 ? (
+          <p className="rounded-3xl bg-card px-5 py-6 text-center text-sm text-subtle">No one waiting.</p>
+        ) : (
+          <ul className="space-y-3">
+            {readers.map((r) => (
+              <li key={r.id} className="rounded-3xl bg-card p-4">
+                <a href={link(profilePath(r.id))} className="font-semibold hover:underline">
+                  {r.name || 'A reader'}
+                </a>
+                <p className="break-all text-sm text-subtle">
+                  {r.email} · {timeAgo(r.at)}
+                </p>
+                {r.note && <p className="mt-2 text-[15px] leading-relaxed">“{r.note}”</p>}
+                {buttons(
+                  () => act(() => reviewReader(r.id, 'approve'), () => setReaders((l) => l?.filter((x) => x.id !== r.id) ?? null)),
+                  () => act(() => reviewReader(r.id, 'reject'), () => setReaders((l) => l?.filter((x) => x.id !== r.id) ?? null)),
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
   );
 }

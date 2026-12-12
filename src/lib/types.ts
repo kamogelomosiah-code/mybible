@@ -7,6 +7,8 @@ export interface Prefs {
   theme: Theme;
   /** One of the colours in data/accents.ts. */
   accent: string;
+  /** The one bookmark: 'JHN.3.16' (book.chapter.verse), or '' for none. */
+  bookmark?: string;
   name: string;
   /** Bible translation id (folder under public/bibles). */
   translation: string;
@@ -32,6 +34,7 @@ export interface Profile {
   textSize?: TextSize;
   theme?: Theme;
   accent?: string;
+  bookmark?: string;
   translation?: string;
   /** When settings were last changed. */
   prefsUpdatedAt?: number;

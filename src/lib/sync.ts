@@ -1,4 +1,5 @@
 import { isAccent } from '../data/accents.ts';
+import { isBookmark } from './bookmarkRef.ts';
 import type { Highlights, HighlightColor, Place, PlanProgress, PlansState, Prefs, Profile } from './types.ts';
 
 const SIZES = ['small', 'medium', 'large'];
@@ -71,7 +72,7 @@ export function profileFromPlace(pl: Place): Profile {
 }
 
 export function profileFromPrefs(pr: Prefs): Profile {
-  return { name: pr.name, textSize: pr.textSize, theme: pr.theme, accent: pr.accent, translation: pr.translation, prefsUpdatedAt: pr.updatedAt };
+  return { name: pr.name, textSize: pr.textSize, theme: pr.theme, accent: pr.accent, ...(pr.bookmark !== undefined && (pr.bookmark || pr.updatedAt) ? { bookmark: pr.bookmark } : {}), translation: pr.translation, prefsUpdatedAt: pr.updatedAt };
 }
 
 export interface Reconciled {
@@ -98,6 +99,7 @@ export function reconcile(local: { place: Place | null; prefs: Prefs }, remote: 
       textSize: SIZES.includes(remote.textSize as string) ? remote.textSize! : local.prefs.textSize,
       theme: THEMES.includes(remote.theme as string) ? remote.theme! : local.prefs.theme,
       accent: isAccent(remote.accent) ? remote.accent : local.prefs.accent,
+      ...(remote.bookmark === '' || isBookmark(remote.bookmark) ? { bookmark: remote.bookmark } : local.prefs.bookmark !== undefined ? { bookmark: local.prefs.bookmark } : {}),
       name: typeof remote.name === 'string' ? remote.name : local.prefs.name,
       translation: typeof remote.translation === 'string' && remote.translation ? remote.translation : local.prefs.translation,
       updatedAt: remotePrefsAt,

@@ -213,3 +213,6 @@ html:has(.plan-page)::-webkit-scrollbar {
 
 .no-scrollbar{scrollbar-width:none}
 .no-scrollbar::-webkit-scrollbar{display:none}
+
+.verse.is-bookmarked .verse-number{color:var(--accent);font-weight:700}
+.verse.is-bookmarked .verse-number::before{content:"";display:inline-block;width:.55em;height:.75em;margin-right:.15em;background:var(--accent);clip-path:polygon(0 0,100% 0,100% 100%,50% 75%,0 100%)}

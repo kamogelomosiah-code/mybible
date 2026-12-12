@@ -2,6 +2,8 @@ import { Check, Download, Link2, Send, Share2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { APP_NAME } from '../config.ts';
 import { TRANSLATION_BY_ID } from '../data/translations.ts';
+import { useMe } from '../lib/me.ts';
+import { canPost, VerifyGate } from './VerifyGate.tsx';
 import { createPost, feedChanged, useCommunityAvailable } from '../lib/community.ts';
 import { link, postPath, readPath } from '../lib/router.ts';
 import { FORMATS, imageFileName, renderVerseImage, STYLE_BY_ID, VERSE_STYLES, type ImageFormat, type VerseStyle } from '../lib/verseImage.ts';
@@ -60,6 +62,7 @@ export function ShareSheet({ book, chapter, verses, reference, text, translation
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const me = useMe();
   const [done, setDone] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -218,7 +221,7 @@ export function ShareSheet({ book, chapter, verses, reference, text, translation
                 className="mb-3 w-full resize-none rounded-2xl border-2 border-line bg-page px-4 py-3 text-base outline-none transition-colors focus:border-accent"
               />
               {error && <p className="mb-2 text-sm font-medium text-[#b3261e] dark:text-[#f2b8b5]">{error}</p>}
-              <ShareAs action="Share with the community" icon={<Send size={18} />} busy={busy} onShare={post} />
+              {me && !canPost(me) ? <VerifyGate me={me} /> : <ShareAs action="Share with the community" icon={<Send size={18} />} busy={busy} onShare={post}  />}
             </>
           )}
         </section>

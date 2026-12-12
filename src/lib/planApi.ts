@@ -68,7 +68,20 @@ export interface NewPlan {
 export const myPlans = () => call<{ plans: PlanSummary[] }>('GET', '/api/plans/mine').then((r) => r.plans);
 
 /** The signed-in reader's profile id, whether they review plans, and how many are waiting. */
-export const meStatus = () => call<{ author: string; admin: boolean; pending: number }>('GET', '/api/me');
+export type VerifyState = 'verified' | 'pending' | 'none';
+export const meStatus = () => call<{ author: string; admin: boolean; pending: number; verify?: VerifyState }>('GET', '/api/me');
+/** Ask an admin to verify you, so you can post to the community board. */
+export const requestVerify = (note: string) => call<{ verify: VerifyState }>('POST', '/api/verify', { note }).then((r) => r.verify);
+export interface VerifyRequest {
+  id: string;
+  email: string;
+  name: string;
+  note: string;
+  at: number;
+}
+export const pendingReaders = () => call<{ readers: VerifyRequest[] }>('GET', '/api/admin/verify').then((r) => r.readers);
+export const reviewReader = (id: string, decision: 'approve' | 'reject') => call<{ ok: true }>('POST', `/api/admin/verify/${encodeURIComponent(id)}`, { decision });
+export const reviewGroup = (id: string, decision: 'approve' | 'reject') => call<{ ok: true }>('POST', `/api/admin/groups/${encodeURIComponent(id)}`, { decision });
 export const pendingPlans = () => call<{ plans: Plan[] }>('GET', '/api/admin/plans').then((r) => r.plans);
 export async function reviewPlan(id: string, decision: 'approve' | 'reject', reason = ''): Promise<Plan> {
   const { plan } = await call<{ plan: Plan }>('POST', `/api/admin/plans/${encodeURIComponent(id)}`, { decision, reason });

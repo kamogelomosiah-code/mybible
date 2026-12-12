@@ -51,8 +51,19 @@ const signUp = async (email = fresh(), pin = '4821', extra = {}) => {
   const name = extra.name ?? NAMES[n % NAMES.length];
   const r = await call('POST', '/api/auth/signup', { email, username, name, pin, hint: extra.hint ?? '' });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  return { email, username, pin, name, token: r.body.token, uid: r.body.user.uid };
+  const u = { email, username, pin, name, token: r.body.token, uid: r.body.user.uid };
+  if (extra.verify !== false && email !== 'admin@example.com') await verify(u);
+  return u;
 };
+/** Asks to be verified, and has the admin approve it (posting to the community board needs it). */
+async function verify(u) {
+  const asked = await call('POST', '/api/verify', { note: 'I lead a youth group' }, { token: u.token });
+  assert.equal(asked.body.verify, 'pending');
+  const list = await call('GET', '/api/admin/verify', null, { token: await adminToken() });
+  const me = list.body.readers.find((x) => x.email === u.email.toLowerCase());
+  assert.ok(me);
+  assert.equal((await call('POST', `/api/admin/verify/${me.id}`, { decision: 'approve' }, { token: await adminToken() })).status, 200);
+}
 /** A reader whose profile has no name (e.g. from before names were asked at sign-up). */
 const unnamed = async () => {
   const u = await signUp();
@@ -637,6 +648,8 @@ test('communities: start one like a church, join, post words or verses, and the 
   assert.equal(g.members, 1, 'the founder is the first member');
   assert.equal(g.mine, true);
   assert.equal(g.ownerName, 'Themba N.');
+  assert.equal(g.status, 'pending', 'a new community waits for the admin');
+  assert.equal((await call('POST', `/api/admin/groups/${g.id}`, { decision: 'approve' }, { token: await adminToken() })).status, 200);
   assert.ok((await call('GET', '/api/groups')).body.groups.some((x) => x.id === g.id));
 
   // Anyone can join (no account needed); posting needs an account and a name, and makes you a member.
@@ -678,4 +691,46 @@ test('isCloudflare knows Cloudflare addresses', async () => {
   assert.equal(isCloudflare('2606:4700:10::1'), true);
   assert.equal(isCloudflare('8.8.8.8'), false);
   assert.equal(isCloudflare('41.13.5.6'), false);
+});
+
+test('verification: only verified readers post to the board, and the admin decides', async () => {
+  const a = await signUp(undefined, '4821', { verify: false });
+  const post = { book: 'PSA', chapter: 23, verses: [1], translation: 'BSB', text: 'The LORD is my shepherd; I shall not want.', note: '' };
+  assert.equal((await call('GET', '/api/me', null, { token: a.token })).body.verify, 'none');
+  const refused = await call('POST', '/api/posts', post, { token: a.token });
+  assert.equal(refused.status, 403);
+  assert.equal(refused.body.error.code, 'post/not-verified');
+  assert.equal((await call('GET', '/api/admin/verify', null, { token: a.token })).status, 403, 'only admins see requests');
+  await verify(a);
+  assert.equal((await call('GET', '/api/me', null, { token: a.token })).body.verify, 'verified');
+  assert.equal((await call('POST', '/api/posts', post, { token: a.token })).status, 200);
+});
+
+test('communities wait for the admin before anyone else can see, join or post', async () => {
+  const a = await signUp(undefined, '4821', { verify: false });
+  const b = await signUp();
+  const made = await call('POST', '/api/groups', { title: 'Grace Church Soweto', description: 'Sunday family' }, { token: a.token });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  const id = made.body.group.id;
+  assert.equal(made.body.group.status, 'pending');
+  assert.ok(!(await call('GET', '/api/groups')).body.groups.some((g) => g.id === id), 'hidden from the list');
+  assert.equal((await call('GET', `/api/groups/${id}`, null, { token: b.token })).status, 404);
+  assert.equal((await call('GET', `/api/groups/${id}`, null, { token: a.token })).status, 200, 'the founder can see it');
+  const note = { note: 'Welcome everyone' };
+  assert.equal((await call('POST', `/api/groups/${id}/posts`, note, { token: a.token })).status, 404, 'no posts until approved');
+  const waiting = await call('GET', '/api/admin/groups', null, { token: await adminToken() });
+  assert.ok(waiting.body.groups.some((g) => g.id === id));
+  assert.equal((await call('POST', `/api/admin/groups/${id}`, { decision: 'approve' }, { token: await adminToken() })).status, 200);
+  assert.ok((await call('GET', '/api/groups')).body.groups.some((g) => g.id === id), 'listed once approved');
+  assert.equal((await call('POST', `/api/groups/${id}/posts`, note, { token: a.token })).status, 200, 'members post and it appears');
+});
+
+test('one bookmark is kept on the profile, and checked', async () => {
+  const a = await signUp();
+  const put = (bookmark) => call('PUT', '/api/profile', { bookmark, prefsUpdatedAt: Date.now() }, { token: a.token });
+  assert.equal((await put('JHN.3.16')).status, 200);
+  assert.equal((await call('GET', '/api/profile', null, { token: a.token })).body.profile.bookmark, 'JHN.3.16');
+  assert.equal((await put('PSA.23')).body.profile.bookmark, 'PSA.23', 'a new bookmark replaces the old one');
+  assert.equal((await put('')).status, 200);
+  for (const bad of ['john 3', 'JHN.3.16.2', 5]) assert.equal((await put(bad)).status, 400, String(bad));
 });

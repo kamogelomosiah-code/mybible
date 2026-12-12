@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpenCheck, HeartHandshake, ChevronDown, ChevronLeft, ChevronRight, Home, PenLine } from 'lucide-react';
+import { ArrowRight, Bookmark, BookOpenCheck, HeartHandshake, ChevronDown, ChevronLeft, ChevronRight, Home, PenLine } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GuideBody, GuideLoading, ReadersNow } from '../components/Guide.tsx';
 import { ChapterSummarySheet } from '../components/ChapterSummary.tsx';
@@ -20,6 +20,7 @@ import { setPlace } from '../lib/place.ts';
 import { useReadersNow } from '../lib/presence.ts';
 import { updatePrefs, usePrefs } from '../lib/prefs.ts';
 import { formatRef } from '../lib/refs.ts';
+import { parseBookmark } from '../lib/bookmarkRef.ts';
 import { applySeo, clip } from '../lib/seo.ts';
 import { link, navigate, readPath, replacePath } from '../lib/router.ts';
 
@@ -41,7 +42,22 @@ function scrollToVerse(root: HTMLElement | null, verse: number) {
 
 export function Reader({ book, chapter, verse }: { book: string; chapter: number; verse?: number }) {
   const meta = BOOK_BY_CODE[book];
-  const { translation: translationId } = usePrefs();
+  const { translation: translationId, bookmark = '' } = usePrefs();
+  const topVerse = useRef(verse ?? 1);
+  const marked = parseBookmark(bookmark);
+  const markedHere = marked?.book === book && marked.chapter === chapter;
+  const [toast, setToast] = useState('');
+  const toggleBookmark = () => {
+    const v = selected[0] ?? topVerse.current ?? 1;
+    if (markedHere && (!selected.length || marked?.verse === v)) {
+      updatePrefs({ bookmark: '' });
+      setToast('Bookmark removed');
+    } else {
+      updatePrefs({ bookmark: `${book}.${chapter}.${v}` });
+      setToast(marked ? `Bookmark moved to ${refName(book)} ${chapter}:${v}` : `Bookmarked ${refName(book)} ${chapter}:${v}`);
+    }
+    setTimeout(() => setToast(''), 2500);
+  };
   const translation = TRANSLATION_BY_ID[translationId];
   const highlights = useHighlights().items;
   const ai = useAiAvailable();
@@ -135,6 +151,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
           break;
         }
       }
+      topVerse.current = top;
       setPlace({ book, chapter, verse: top });
       clearTimeout(urlTimer); // browsers limit how often the address may change
       urlTimer = setTimeout(() => replacePath(readPath(book, chapter, top)), 600);
@@ -247,7 +264,20 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
             <ChevronDown size={16} className="shrink-0 text-muted" />
           </a>
         }
-        right={<TranslationChip compact />}
+        right={
+          <div className="flex items-center gap-1">
+            <button
+              onClick={toggleBookmark}
+              aria-pressed={markedHere}
+              aria-label={markedHere ? 'Remove bookmark' : 'Bookmark this place'}
+              title={markedHere ? 'Remove bookmark' : 'Bookmark this place (you have one bookmark)'}
+              className={`flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-tonal ${markedHere ? 'text-accent' : ''}`}
+            >
+              <Bookmark size={20} fill={markedHere ? 'currentColor' : 'none'} />
+            </button>
+            <TranslationChip compact />
+          </div>
+        }
       />
       <main className="mx-auto max-w-3xl px-6 pt-8 lg:pt-14">
         {current.failed ? (
@@ -323,7 +353,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
                     data-verse={i + 1}
                     onClick={(e) => toggle(i + 1, e.shiftKey)}
                     onMouseDown={(e) => e.shiftKey && e.preventDefault()}
-                    className={`verse ${highlights[refOf(book, chapter, i + 1)] ? `hl-${highlights[refOf(book, chapter, i + 1)]}` : ''} ${
+                    className={`verse ${markedHere && marked?.verse === i + 1 ? 'is-bookmarked' : ''} ${highlights[refOf(book, chapter, i + 1)] ? `hl-${highlights[refOf(book, chapter, i + 1)]}` : ''} ${
                       selected.includes(i + 1) ? 'is-selected' : ''
                     }`}
                   >
@@ -384,6 +414,11 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
       )}
       {summary && verses && (
         <ChapterSummarySheet book={book} chapter={chapter} text={chapterText} translation={translation.id} ai={ai} guide={guide.guide} onClose={() => setSummary(false)} />
+      )}
+      {toast && (
+        <div role="status" className="fixed inset-x-0 bottom-24 z-50 flex justify-center px-4">
+          <p className="rounded-full bg-ink px-4 py-2.5 text-sm font-medium text-page shadow-lg">{toast}</p>
+        </div>
       )}
       {writing && <ThoughtSheet book={book} chapter={chapter} translation={translation.id} onClose={() => setWriting(false)} />}
       {chosen && !showIntro && (

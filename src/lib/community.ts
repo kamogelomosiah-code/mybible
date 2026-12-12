@@ -72,12 +72,15 @@ export interface Group {
   posts: number;
   joined: boolean;
   mine: boolean;
+  /** New communities wait for the admin; only the founder (and admins) see them until then. */
+  status?: 'approved' | 'pending' | 'rejected';
   createdAt: number;
 }
 
 export const listGroups = (page = 1, mine = false) => call<{ groups: Group[]; more: boolean }>('GET', `/api/groups?page=${page}${mine ? '&mine=1' : ''}`, undefined, true);
 export const getGroup = (id: string, page = 1) => call<{ group: Group; posts: Post[]; more: boolean }>('GET', `/api/groups/${encodeURIComponent(id)}?page=${page}`, undefined, true);
 export const createGroup = (g: { title: string; description: string; style: VerseStyle; name: string }) => call<{ group: Group }>('POST', '/api/groups', g, true).then((r) => r.group);
+export const pendingGroups = () => call<{ groups: Group[] }>('GET', '/api/admin/groups', undefined, true).then((r) => r.groups);
 export const joinGroup = (id: string, join: boolean) => call<{ joined: boolean; members: number }>('POST', `/api/groups/${encodeURIComponent(id)}/join`, { join }, true);
 export const postInGroup = (id: string, post: Partial<NewPost> & { note: string; name: string }) =>
   call<{ post: Post }>('POST', `/api/groups/${encodeURIComponent(id)}/posts`, post, true).then((r) => r.post);
