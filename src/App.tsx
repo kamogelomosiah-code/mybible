@@ -3,6 +3,7 @@ import { APP_NAME } from './config.ts';
 import { BOOK_BY_CODE } from './data/books.ts';
 import { TEXT_PX, usePrefs } from './lib/prefs.ts';
 import { applySeo } from './lib/seo.ts';
+import { TOOL_CATALOG } from './lib/tools.ts';
 import { TRANSLATION_BY_ID } from './data/translations.ts';
 import { useRoute } from './lib/router.ts';
 import { Auth } from './screens/Auth.tsx';
@@ -14,6 +15,7 @@ import { PlanScreen } from './screens/PlanScreen.tsx';
 import { PostScreen } from './screens/PostScreen.tsx';
 import { Reader } from './screens/Reader.tsx';
 import { SettingsScreen } from './screens/Settings.tsx';
+import { ToolPage, ToolsDirectory } from './screens/Tools.tsx';
 import { AccountProvider } from './state/account.tsx';
 
 export default function App() {
@@ -53,6 +55,15 @@ export default function App() {
       case 'newPlan':
         applySeo({ title: `New reading plan – ${APP_NAME}`, description: 'Make a Bible reading plan and share it.', path: 'plans/new/', noindex: true });
         break;
+      case 'tools':
+        applySeo({ title: `Free everyday tools – ${APP_NAME}`, description: 'Free word counter, unit converter, percentage calculator, tip calculator, password generator, age calculator and date countdown.', path: 'tools/' });
+        break;
+      case 'tool': {
+        const tool = TOOL_CATALOG.find(({ id }) => id === route.id);
+        if (tool) applySeo({ title: `${tool.name} – ${APP_NAME}`, description: tool.description, path: `tools/${tool.id}/` });
+        else applySeo({ title: `Everyday tools – ${APP_NAME}`, description: 'Free, simple everyday tools.', path: 'tools/' });
+        break;
+      }
       case 'home':
         if (route.tab === 'plans')
           applySeo({
@@ -112,6 +123,12 @@ export default function App() {
       break;
     case 'newPlan':
       screen = <NewPlan />;
+      break;
+    case 'tools':
+      screen = <ToolsDirectory />;
+      break;
+    case 'tool':
+      screen = <ToolPage id={route.id} />;
       break;
     default:
       screen = <Home tab={route.tab ?? 'read'} />;

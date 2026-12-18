@@ -47,14 +47,14 @@ export function PageTranslation({ reference, text, onClose }: { reference: strin
       title={<span className="inline-flex items-center gap-2"><Languages size={18} /> Translate {reference}</span>}
       onClose={onClose}
       footer={
-        <div className="flex gap-3">
-          <button onClick={onClose} className="min-h-11 flex-1 rounded-full border border-line px-4 text-sm font-medium hover:bg-tonal">
+        <div className="flex min-w-0 gap-3">
+          <button onClick={onClose} className="min-h-11 min-w-0 flex-1 rounded-full border border-line px-3 text-center text-sm font-medium leading-snug whitespace-normal break-words hover:bg-tonal sm:px-4">
             Close
           </button>
           <button
             onClick={translate}
             disabled={!language || loadingLanguages || translating}
-            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-accent px-4 text-sm font-semibold text-on-accent hover:brightness-110 disabled:opacity-50"
+            className="inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-accent px-3 py-2 text-center text-sm font-semibold leading-snug text-on-accent whitespace-normal break-words hover:brightness-110 disabled:opacity-50 sm:px-4"
           >
             {translating && <LoaderCircle size={16} className="animate-spin" />}
             {translating ? 'Translating…' : 'Translate chapter'}

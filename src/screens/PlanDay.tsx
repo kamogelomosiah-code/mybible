@@ -54,7 +54,7 @@ function ReadingGuide({ reading, showTitle, guides, onRead }: { reading: Reading
       )}
       <button
         onClick={() => onRead(reading)}
-        className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-accent px-6 text-base font-medium text-on-accent shadow-sm transition hover:brightness-110 active:scale-[0.98] sm:w-auto"
+        className="flex min-h-12 w-full min-w-0 items-center justify-center gap-2 rounded-full bg-accent px-4 py-3 text-center text-base font-medium leading-snug text-on-accent whitespace-normal break-words shadow-sm transition hover:brightness-110 active:scale-[0.98] sm:w-auto sm:px-6"
       >
         Read {label} <ArrowRight size={18} />
       </button>
@@ -116,7 +116,7 @@ export function PlanDay({ id, day }: { id: string; day: number }) {
   return (
     <div className="min-h-dvh pb-16">
       {top}
-      <main className="mx-auto max-w-2xl px-5 pt-8 lg:pt-12">
+      <main       className="mx-auto max-w-2xl px-4 pt-6 sm:px-5 sm:pt-8 lg:pt-12">
         <a href={link(planPath(id))} className="text-xs font-semibold uppercase tracking-widest text-accent hover:underline">
           {plan.title}
         </a>

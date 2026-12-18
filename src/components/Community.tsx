@@ -70,8 +70,8 @@ export function CommunityFeed() {
       <div className="mb-5 flex items-start gap-3 rounded-3xl bg-card p-4">
         <MessageCircleHeart size={22} className="mt-0.5 shrink-0 text-accent" />
         <p className="text-[15px] leading-relaxed text-subtle">
-          What verses and chapters meant to other readers. To share your own, tap a verse while reading and choose{' '}
-          <strong className="font-semibold text-ink">Share</strong>, or write a thought at the end of any chapter.
+          Verses readers share and what they mean to them. To add yours, tap a verse and choose{' '}
+          <strong className="font-semibold text-ink">Share</strong>, or write a thought at the end of a chapter.
         </p>
       </div>
       {error && (
@@ -178,7 +178,7 @@ export function PostCard({ post, onDelete, linked = true }: { post: Post; onDele
   const reference = book ? (chapterPost ? `${refName(post.book)} ${post.chapter}` : formatRef(refName(post.book), post.chapter, post.verses)) : post.book;
   const look = post.style ? STYLE_BY_ID[post.style] : undefined;
   return (
-    <article className="rounded-3xl bg-card p-5 pb-3">
+    <article className="rounded-3xl bg-card p-4 pb-3 sm:p-5 sm:pb-3">
       <header className="mb-3 flex items-center gap-3">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-tonal text-sm font-semibold text-on-tonal" aria-hidden>
           {post.name.trim().charAt(0).toUpperCase() || 'A'}

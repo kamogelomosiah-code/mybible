@@ -7,7 +7,7 @@ import { useAccount } from '../state/account.tsx';
 
 const field = 'h-12 w-full rounded-2xl border-2 border-line bg-page px-4 text-base outline-none transition-colors focus:border-accent';
 const button =
-  'flex h-12 w-full items-center justify-center gap-2 rounded-full bg-accent text-base font-medium text-on-accent shadow-sm transition hover:brightness-110 disabled:opacity-60';
+  'flex min-h-12 w-full min-w-0 items-center justify-center gap-2 rounded-full bg-accent px-4 py-3 text-center text-base font-medium leading-snug text-on-accent whitespace-normal break-words shadow-sm transition hover:brightness-110 disabled:opacity-60';
 
 interface Props {
   /** What sharing does, for the button: "Share with the community". */

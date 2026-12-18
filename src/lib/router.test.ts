@@ -8,6 +8,9 @@ test('pages', () => {
   assert.deepEqual(parseRoute('#/signin'), { name: 'signin' });
   assert.deepEqual(parseRoute('#/signup'), { name: 'signup' });
   assert.deepEqual(parseRoute('#/settings'), { name: 'settings' });
+  assert.deepEqual(parseRoute('/tools/'), { name: 'tools' });
+  assert.deepEqual(parseRoute('/tools/word-counter/'), { name: 'tool', id: 'word-counter' });
+  assert.deepEqual(parseRoute('/tools/not-a-tool/'), { name: 'home' });
   assert.deepEqual(parseRoute('#/books'), { name: 'books', book: undefined });
   assert.deepEqual(parseRoute('#/books/jhn'), { name: 'books', book: 'JHN' });
   assert.deepEqual(parseRoute('#/nonsense'), { name: 'home' });

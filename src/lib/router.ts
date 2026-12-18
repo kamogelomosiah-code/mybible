@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BOOK_BY_CODE } from '../data/books.ts';
 import { TRANSLATION_BY_ID } from '../data/translations.ts';
+import { isToolId } from './tools.ts';
 
 export type Route =
   | { name: 'home'; tab?: 'community' | 'plans' }
@@ -8,6 +9,8 @@ export type Route =
   | { name: 'planDay'; id: string; day: number }
   | { name: 'post'; id: string }
   | { name: 'newPlan' }
+  | { name: 'tools' }
+  | { name: 'tool'; id: string }
   | { name: 'signin' }
   | { name: 'signup' }
   | { name: 'reset'; email: string }
@@ -39,6 +42,11 @@ export function parseRoute(hash: string): Route {
   if (a === 'signin') return { name: 'signin' };
   if (a === 'signup') return { name: 'signup' };
   if (a === 'settings') return { name: 'settings' };
+  if (a === 'tools') {
+    if (!b) return { name: 'tools' };
+    if (isToolId(b)) return { name: 'tool', id: b };
+    return HOME;
+  }
   if (a === 'reset') return { name: 'reset', email: new URLSearchParams(query).get('email') ?? '' };
   if (a === 'books') return { name: 'books', book: BOOK_BY_CODE[b?.toUpperCase()] ? b.toUpperCase() : undefined };
   // Links from the first version looked like #/KJV/JHN/3/16; open them in the reader.

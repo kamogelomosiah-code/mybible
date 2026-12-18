@@ -8,6 +8,7 @@ No ads, no clutter. (The name is a placeholder: set `VITE_APP_NAME` to change it
 | | |
 | --- | --- |
 | **Home** | A plain, calm page: greeting and the verse of the day (on a wide screen they stay on the left while the books fill the right). Two tabs: **Read** (Continue reading, the translation picker, a "find a book" box and the books; tap a book to open it) and **Community** |
+| **Everyday tools** | Free word counter, unit converter, percentage and tip calculators, password generator, age calculator and date countdown. Open to everyone, with a crawlable directory and individual pages. |
 | **Chapter overview** | Before a chapter, a short page: what is happening, the key verses and what they mean together, then **Start reading**. Written once per chapter by the AI and saved for everyone (`/api/guide`). Turn it off in Settings. Shows how many people are reading the same book right now |
 | **Bible reader** | The full chapter with small verse numbers, Previous / Next across books, the chapter picker in the title and the translation chip in the top bar. 61 free translations in 34 languages, searchable by name or language |
 | **Translate chapter** | Translate only the open chapter with DeepL; the Reader lists requested languages DeepL currently supports |
@@ -92,7 +93,7 @@ large gaps (the Japanese Kougo-yaku is missing 18 chapters in this source).
 src/
   App.tsx, main.tsx          page chrome, theme, which screen is showing
   config.ts                  app name, translation, accounts API address (from VITE_* variables)
-  screens/                   Home, Books (list + chapter grid), Reader, Settings, Auth
+  screens/                   Home, Books (list + chapter grid), Reader, Settings, Auth, Tools
   state/account.tsx          signed-in user; starts syncing while signed in
   cloud/                     api.ts (talks to the accounts server), memory.ts (demo only), errors.ts
   lib/

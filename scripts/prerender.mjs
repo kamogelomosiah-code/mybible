@@ -10,6 +10,7 @@ const here = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const site = siteUrl();
 const base = basePath();
 const app = appName();
+const toolPages = JSON.parse(readFileSync(here('src/data/tools.json'), 'utf8'));
 const TRANSLATION = { id: 'BSB', abbr: 'BSB', name: 'Berean Standard Bible', licence: 'Dedicated to the public domain (April 2023).' };
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -101,9 +102,35 @@ page(
   '',
   homeTags(),
   `<main class="mx-auto max-w-3xl px-5 py-8"><h1 class="text-2xl font-semibold">${esc(app)}</h1><p class="mt-2 text-subtle">Read the Bible online, free and without ads.</p>
+<p class="mt-4">${a('tools/', 'Explore free everyday tools')}</p>
 <h2 class="mt-6 font-semibold">Old Testament</h2><ul class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">${list('OT')}</ul>
 <h2 class="mt-6 font-semibold">New Testament</h2><ul class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">${list('NT')}</ul></main>`,
 );
+urls.push({ path: 'tools/', priority: '0.7' });
+page(
+  'tools/',
+  seoTags({
+    site,
+    app,
+    title: `Free everyday tools – ${app}`,
+    description: 'Free word counter, unit converter, percentage calculator, tip calculator, password generator, age calculator and date countdown.',
+    path: 'tools/',
+  }),
+  `<main class="mx-auto max-w-3xl px-5 py-8"><nav class="mb-4 text-sm text-subtle">${a('', app)}</nav>
+<h1 class="text-3xl font-semibold">Everyday tools</h1><p class="mt-2 text-subtle">Simple, free tools for everyday calculations. No account needed.</p>
+<ul class="mt-6 grid gap-3 sm:grid-cols-2">${toolPages.map((tool) => `<li>${a(`tools/${tool.id}/`, tool.name)}<p class="mt-1 text-sm text-subtle">${esc(tool.description)}</p></li>`).join('')}</ul></main>`,
+);
+for (const tool of toolPages) {
+  const path = `tools/${tool.id}/`;
+  page(
+    path,
+    seoTags({ site, app, title: `${tool.name} – ${app}`, description: tool.description, path }),
+    `<main class="mx-auto max-w-2xl px-5 py-8"><nav class="mb-4 text-sm text-subtle">${a('', app)} › ${a('tools/', 'Tools')}</nav>
+<h1 class="text-3xl font-semibold">${esc(tool.name)}</h1><p class="mt-3 text-subtle">${esc(tool.description)}</p>
+<p class="mt-6">${a(path, `Use the ${tool.name.toLowerCase()}`)}</p><p class="mt-4">${a('tools/', 'Browse all everyday tools')}</p></main>`,
+  );
+  urls.push({ path, priority: '0.6' });
+}
 
 // The other screens are app-only: they get their own titles, and the private ones are kept out of search results.
 const shells = [

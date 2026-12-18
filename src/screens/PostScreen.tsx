@@ -52,7 +52,7 @@ export function PostScreen({ id }: { id: string }) {
         }
         title={<span className="text-base font-semibold">Community</span>}
       />
-      <main className="mx-auto max-w-xl px-5 pt-8 lg:pt-12">
+      <main className="mx-auto max-w-xl px-4 pt-6 sm:px-5 sm:pt-8 lg:pt-12">
         {post ? (
           <PostCard post={post} linked={false} onDelete={post.mine ? remove : undefined} />
         ) : error ? (

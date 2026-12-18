@@ -68,7 +68,7 @@ export function NewPlan() {
         }
         title={<span className="text-base font-semibold">New reading plan</span>}
       />
-      <main className="mx-auto max-w-2xl space-y-8 px-5 pt-8 lg:pt-12">
+      <main className="mx-auto max-w-2xl space-y-8 px-4 pt-6 sm:px-5 sm:pt-8 lg:pt-12">
         {available === false && (
           <p className="rounded-2xl bg-card p-4 text-subtle">Sharing plans isn’t switched on for this site yet. You can still follow the plans on the Plans page.</p>
         )}

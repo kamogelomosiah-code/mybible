@@ -65,14 +65,14 @@ export function PlansTab() {
 
       {shared !== false && (
         <section>
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <div>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
               <h2 className="text-xl font-semibold">Shared by readers</h2>
               <p className="text-sm text-subtle">Plans other readers made.</p>
             </div>
             <a
               href={link('/plans/new')}
-              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-accent px-4 text-sm font-semibold text-on-accent shadow-sm hover:brightness-110"
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-accent px-4 text-sm font-semibold text-on-accent shadow-sm hover:brightness-110"
             >
               <Plus size={17} />
               New plan

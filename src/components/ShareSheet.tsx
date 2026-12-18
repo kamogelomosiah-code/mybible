@@ -169,7 +169,7 @@ export function ShareSheet({ book, chapter, verses, reference, text, translation
         <button
           onClick={saveImage}
           disabled={!image}
-          className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-tonal text-base font-medium text-on-tonal transition hover:brightness-95 disabled:opacity-60"
+          className="flex min-h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-tonal px-2 py-2 text-center text-base font-medium leading-snug text-on-tonal whitespace-normal break-words transition hover:brightness-95 disabled:opacity-60"
         >
           {saved ? <Check size={18} /> : <Download size={18} />}
           {saved ? 'Saved' : 'Save image'}
@@ -177,7 +177,7 @@ export function ShareSheet({ book, chapter, verses, reference, text, translation
         {canShareFile && (
           <button
             onClick={shareImage}
-            className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-tonal text-base font-medium text-on-tonal transition hover:brightness-95"
+            className="flex min-h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-tonal px-2 py-2 text-center text-base font-medium leading-snug text-on-tonal whitespace-normal break-words transition hover:brightness-95"
           >
             <Share2 size={18} />
             Share image
@@ -224,7 +224,7 @@ export function ShareSheet({ book, chapter, verses, reference, text, translation
         </section>
       )}
 
-      <button onClick={sendToFriend} className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-line text-base font-medium transition hover:bg-tonal">
+      <button onClick={sendToFriend} className="flex min-h-12 w-full min-w-0 items-center justify-center gap-2 rounded-full border border-line px-4 py-2 text-center text-base font-medium leading-snug whitespace-normal break-words transition hover:bg-tonal">
         <Link2 size={18} />
         {sent ? 'Copied: paste it anywhere' : 'Send the words and a link'}
       </button>

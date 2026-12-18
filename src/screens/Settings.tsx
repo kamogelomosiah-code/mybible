@@ -9,7 +9,7 @@ import { link } from '../lib/router.ts';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="mb-4 rounded-3xl bg-card p-5">
+    <section className="mb-4 rounded-3xl bg-card p-4 sm:p-5">
       <h2 className="mb-3 text-xs font-semibold uppercase tracking-widest text-muted">{title}</h2>
       {children}
     </section>
@@ -91,14 +91,14 @@ export function SettingsScreen() {
             onPick={(theme) => updatePrefs({ theme })}
           />
           <h3 className="mb-2 mt-5 text-sm font-medium">Accent colour</h3>
-          <div role="radiogroup" aria-label="Accent colour" className="grid grid-cols-3 gap-2">
+          <div role="radiogroup" aria-label="Accent colour" className="grid grid-cols-2 gap-2 min-[400px]:grid-cols-3">
             {ACCENT_THEMES.map(({ id, label, color }) => (
               <button
                 key={id}
                 role="radio"
                 aria-checked={prefs.accentTheme === id}
                 onClick={() => updatePrefs({ accentTheme: id })}
-                className={`flex min-h-11 items-center gap-2 rounded-2xl border px-3 text-sm font-medium transition-colors ${
+                className={`flex min-h-11 min-w-0 items-center gap-2 rounded-2xl border px-2.5 text-sm font-medium transition-colors ${
                   prefs.accentTheme === id ? 'border-accent bg-tonal text-on-tonal' : 'border-line hover:bg-tonal/60'
                 }`}
               >
@@ -119,12 +119,12 @@ export function SettingsScreen() {
             ]}
             onPick={(v) => setChapterIntro(v === 'on')}
           />
-          <p className="mt-3 text-sm text-subtle">A short overview of the chapter and its key verses, then you start reading.</p>
+          <p className="mt-3 text-sm text-subtle">A short chapter overview before you start reading.</p>
         </Section>
 
         <Section title="Your name">
           <label className="block">
-            <span className="mb-2 block text-sm text-subtle">Your first and last name. The greeting uses your first name; what you share shows your first name and last initial.</span>
+            <span className="mb-2 block text-sm text-subtle">Your greeting uses your first name. Shared posts show your first name and last initial.</span>
             <input
               value={prefs.name}
               onChange={(e) => updatePrefs({ name: e.target.value.slice(0, 40) })}

@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, BookOpenCheck, CalendarCheck, Settings as Gear, Share2, Users } from 'lucide-react';
+import { ArrowRight, BookOpen, BookOpenCheck, CalendarCheck, Settings as Gear, Share2, Users, Wrench } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { BookGrid } from '../components/BookGrid.tsx';
 import { CommunityFeed } from '../components/Community.tsx';
@@ -84,7 +84,7 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
             <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-accent">
               Verse of the day
             </p>
-            {daily.unavailable && <p className="mb-3 text-xs text-subtle">Showing today’s scheduled verse while the latest one is unavailable.</p>}
+            {daily.unavailable && <p className="mb-3 text-xs text-subtle">Showing the scheduled verse; today’s update isn’t available.</p>}
             <blockquote className="font-serif text-xl leading-relaxed sm:text-[1.4rem]">{verse.text}</blockquote>
             <figcaption className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <span className="text-sm font-semibold text-subtle">{reference}</span>
@@ -139,12 +139,13 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
         </aside>
 
         <main className="pt-8 lg:pt-12">
-          <nav aria-label="Home sections" className="mb-6 grid grid-cols-3 gap-1 rounded-full bg-card p-1 lg:max-w-md">
+          <nav aria-label="Home sections" className="mb-6 grid grid-cols-2 gap-1 rounded-full bg-card p-1 sm:grid-cols-4">
             {(
               [
                 ['read', link('/'), 'Read', BookOpen],
                 ['plans', link('/plans'), 'Plans', CalendarCheck],
                 ['community', link('/community'), 'Community', Users],
+                ['tools', link('/tools/'), 'Tools', Wrench],
               ] as const
             ).map(([id, href, label, Icon]) => (
               <a

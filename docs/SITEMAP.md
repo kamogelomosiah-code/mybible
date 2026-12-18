@@ -1,10 +1,12 @@
 # Site map
 
-Every page of https://mybible.space/. Made by `node scripts/build_sitemap.mjs` on 2026-12-05; run it again after adding a page or a book.
+Every page of https://mybible.space/. Made by `node scripts/build_sitemap.mjs` on 2026-12-18; run it again after adding a page or a book.
 
 ```
 /                                   Home: greeting, verse of the day, Read and Community tabs
 ├── /community/                     Community: verses readers shared
+├── /tools/                         Free everyday tools (pre-built and indexed)
+│   └── /tools/{TOOL}/              Word counter, unit converter, percentage, tip, password, age and countdown tools
 ├── /books/                         Bible: Old and New Testament book list
 │   └── /books/{BOOK}/              Chapter grid for one book (66 pages, pre-built)
 │       └── /read/{BOOK}/{CH}/      A chapter (1189 pages, pre-built with the text)

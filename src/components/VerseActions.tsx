@@ -58,7 +58,7 @@ export function VerseActions({ book, chapter, verses, reference, text, context, 
         role="toolbar"
         aria-label="Verse actions"
       >
-        <div className="sheet-panel mx-auto max-w-xl rounded-[28px] bg-card px-3 pb-2.5 pt-2.5 shadow-[0_4px_24px_rgb(0_0_0/0.18)] min-[380px]:px-4 min-[380px]:pb-3 min-[380px]:pt-3">
+        <div className="sheet-panel mx-auto max-w-xl rounded-[28px] bg-card px-2 pb-2.5 pt-2.5 shadow-[0_4px_24px_rgb(0_0_0/0.18)] min-[380px]:px-4 min-[380px]:pb-3 min-[380px]:pt-3">
           <div className="mb-2 flex items-center gap-2">
             <p className="min-w-0 flex-1 truncate pl-1 text-sm font-semibold">{reference}</p>
             {ai && (
@@ -74,7 +74,7 @@ export function VerseActions({ book, chapter, verses, reference, text, context, 
               <X size={18} />
             </button>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-0">
             <div className="flex items-center gap-1.5 min-[380px]:gap-2" role="group" aria-label="Highlight">
               {COLORS.map((c) => (
                 <button
@@ -93,7 +93,7 @@ export function VerseActions({ book, chapter, verses, reference, text, context, 
                 </button>
               ))}
             </div>
-            <span className="min-w-1 flex-1" />
+            <span className="min-w-0 flex-1" />
             <button onClick={() => setSharing(true)} aria-label="Share" className="flex h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-full text-sm font-medium hover:bg-tonal min-[400px]:px-3">
               <Share2 size={17} />
               <span className="hidden min-[400px]:inline">Share</span>

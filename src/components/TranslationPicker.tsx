@@ -14,11 +14,13 @@ export function TranslationChip({ compact = false, className = '' }: { compact?:
       <button
         onClick={() => setOpen(true)}
         aria-label={`Translation: ${t.name}. Change`}
-        className={`inline-flex h-9 items-center gap-1 rounded-full bg-tonal px-3 text-sm font-semibold text-on-tonal transition hover:brightness-95 ${className}`}
+        className={`inline-flex min-h-11 items-center gap-1 rounded-full bg-tonal font-semibold text-on-tonal transition hover:brightness-95 ${
+          compact ? 'px-1.5 text-xs lg:px-3 lg:text-sm' : 'px-3 text-sm'
+        } ${className}`}
       >
         <span lang={t.lang}>{t.abbr}</span>
         <span className={`hidden max-w-[16rem] truncate font-normal opacity-80 ${compact ? 'lg:inline' : 'sm:inline'}`}>· {t.name}</span>
-        <ChevronDown size={15} />
+        <ChevronDown size={compact ? 14 : 15} />
       </button>
       {open && <TranslationSheet onClose={() => setOpen(false)} />}
     </>

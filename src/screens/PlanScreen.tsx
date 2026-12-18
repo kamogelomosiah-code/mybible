@@ -86,7 +86,7 @@ export function PlanScreen({ id }: { id: string }) {
   return (
     <div className="min-h-dvh pb-16">
       {top}
-      <main className="mx-auto max-w-2xl px-5 pt-8 lg:pt-12">
+      <main className="mx-auto max-w-2xl px-4 pt-6 sm:px-5 sm:pt-8 lg:pt-12">
         <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-accent">
           {daysText(total)}
           {plan.name ? ` · by ${plan.mine ? 'you' : plan.name}` : starter ? ` · from ${APP_NAME}` : ''}
@@ -113,11 +113,11 @@ export function PlanScreen({ id }: { id: string }) {
               <div className="mt-5">
                 <p className="text-xs font-semibold uppercase tracking-widest text-accent">Today · Day {today}</p>
                 <p className="mt-1 font-serif text-lg sm:text-xl">{dayLabel(plan.days[today - 1])}</p>
-                <div className="mt-4 grid grid-cols-2 gap-2 sm:flex">
-                  <a href={dayHref(plan, today)} className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-accent px-5 text-sm font-medium text-on-accent shadow-sm hover:brightness-110 sm:text-base">
+                <div className="mt-4 grid grid-cols-1 gap-2 min-[400px]:grid-cols-2 sm:flex">
+                  <a href={dayHref(plan, today)} className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-full bg-accent px-4 py-2 text-center text-sm font-medium leading-snug text-on-accent whitespace-normal break-words shadow-sm hover:brightness-110 sm:text-base">
                     Read now <ArrowRight size={16} />
                   </a>
-                  <button onClick={() => setDayDone(id, today, true)} className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-tonal px-5 text-sm font-medium text-on-tonal hover:brightness-95 sm:text-base">
+                  <button onClick={() => setDayDone(id, today, true)} className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-full bg-tonal px-4 py-2 text-center text-sm font-medium leading-snug text-on-tonal whitespace-normal break-words hover:brightness-95 sm:text-base">
                     <Check size={17} /> Mark as read
                   </button>
                 </div>
@@ -162,11 +162,11 @@ export function PlanScreen({ id }: { id: string }) {
           </button>
           {progress &&
             (confirm === 'stop' ? (
-              <span className="inline-flex items-center gap-1">
+              <span className="flex min-w-0 flex-wrap items-center gap-1">
                 <button onClick={() => setConfirm('')} className="h-11 rounded-full px-4 text-sm hover:bg-tonal sm:text-base">
                   Keep going
                 </button>
-                <button onClick={() => (stopPlan(id), setConfirm(''))} className="h-11 rounded-full bg-[#b3261e] px-4 text-sm font-medium text-white sm:text-base">
+                <button onClick={() => (stopPlan(id), setConfirm(''))} className="min-h-11 h-auto min-w-0 rounded-full bg-[#b3261e] px-4 py-2 text-center text-sm font-medium leading-snug text-white whitespace-normal break-words sm:text-base">
                   Stop and clear progress
                 </button>
               </span>
@@ -177,11 +177,11 @@ export function PlanScreen({ id }: { id: string }) {
             ))}
           {plan.mine &&
             (confirm === 'delete' ? (
-              <span className="inline-flex items-center gap-1">
+              <span className="flex min-w-0 flex-wrap items-center gap-1">
                 <button onClick={() => setConfirm('')} className="h-11 rounded-full px-4 text-sm hover:bg-tonal sm:text-base">
                   Keep it
                 </button>
-                <button onClick={remove} className="h-11 rounded-full bg-[#b3261e] px-4 text-sm font-medium text-white sm:text-base">
+                <button onClick={remove} className="min-h-11 h-auto min-w-0 rounded-full bg-[#b3261e] px-4 py-2 text-center text-sm font-medium leading-snug text-white whitespace-normal break-words sm:text-base">
                   Remove for everyone
                 </button>
               </span>

@@ -39,7 +39,7 @@ export function Books({ book }: { book?: string }) {
           }
           title={<h1 className="truncate text-base font-semibold">{chosen.name}</h1>}
         />
-        <main className="mx-auto max-w-3xl px-5 py-6 lg:py-10">
+        <main className="mx-auto max-w-3xl px-4 py-6 sm:px-5 lg:py-10">
           <p className="mb-4 text-sm text-subtle">Choose a chapter</p>
           {failed ? (
             <p className="text-subtle">The chapter list didn’t load. Check your connection and try again.</p>
@@ -100,7 +100,7 @@ export function Books({ book }: { book?: string }) {
         }
         title={<h1 className="text-base font-semibold">Books of the Bible</h1>}
       />
-      <main className="mx-auto max-w-5xl px-5 py-6 lg:py-10">
+      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-5 lg:py-10">
         {section('Old Testament', BOOKS.filter((b) => b.testament === 'OT'))}
         {section('New Testament', BOOKS.filter((b) => b.testament === 'NT'))}
       </main>

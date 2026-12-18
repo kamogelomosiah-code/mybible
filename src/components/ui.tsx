@@ -1,7 +1,7 @@
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from 'react';
 
 const base =
-  'inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-base font-medium tracking-wide transition active:scale-[0.98] disabled:opacity-50 sm:w-auto sm:min-w-56';
+  'inline-flex min-h-12 min-w-0 w-full items-center justify-center gap-2 rounded-full px-4 py-3 text-center text-base font-medium leading-snug tracking-normal whitespace-normal break-words transition active:scale-[0.98] disabled:opacity-50 sm:w-auto sm:min-w-56 sm:px-6 sm:tracking-wide';
 
 /** The one main action on a screen. */
 export function PrimaryButton({ className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
@@ -22,10 +22,10 @@ export function SecondaryButton({ className = '', ...props }: ButtonHTMLAttribut
 export function TopBar({ left, title, right }: { left?: ReactNode; title: ReactNode; right?: ReactNode }) {
   return (
     <header className="sticky top-0 z-20 bg-card/90 shadow-[0_1px_3px_rgb(0_0_0/0.08)] backdrop-blur" data-topbar>
-      <div className="mx-auto grid h-14 max-w-6xl grid-cols-[4.5rem_1fr_4.5rem] items-center px-2 lg:h-16 lg:grid-cols-[1fr_auto_1fr] lg:px-6">
-        <div className="flex justify-start">{left}</div>
+      <div className="mx-auto grid h-14 max-w-6xl grid-cols-[3.5rem_minmax(0,1fr)_3.5rem] items-center px-1 sm:px-2 lg:h-16 lg:grid-cols-[1fr_auto_1fr] lg:px-6">
+        <div className="flex min-w-0 justify-start">{left}</div>
         <div className="min-w-0 text-center">{title}</div>
-        <div className="flex justify-end">{right}</div>
+        <div className="flex min-w-0 justify-end">{right}</div>
       </div>
     </header>
   );

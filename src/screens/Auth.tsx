@@ -24,7 +24,7 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
         }
         title={<span className="text-base font-semibold">{creating ? 'Create account' : 'Sign in'}</span>}
       />
-      <main className="mx-auto max-w-sm px-6 py-10">{body}</main>
+      <main className="mx-auto max-w-sm px-4 py-8 sm:px-6 sm:py-10">{body}</main>
     </div>
   );
 

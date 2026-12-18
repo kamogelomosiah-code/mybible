@@ -1,0 +1,37 @@
+[
+  {
+    "id": "word-counter",
+    "name": "Word counter",
+    "description": "Count words, characters, sentences and paragraphs, with an estimated reading time."
+  },
+  {
+    "id": "unit-converter",
+    "name": "Unit converter",
+    "description": "Convert length, weight, volume and temperature measurements."
+  },
+  {
+    "id": "percentage-calculator",
+    "name": "Percentage calculator",
+    "description": "Find a percentage of a number, calculate what percent one number is of another, or compare percentage change."
+  },
+  {
+    "id": "tip-calculator",
+    "name": "Tip calculator",
+    "description": "Calculate a tip, the bill total and the amount each person pays."
+  },
+  {
+    "id": "password-generator",
+    "name": "Password generator",
+    "description": "Create a strong random password using your choice of character types."
+  },
+  {
+    "id": "age-calculator",
+    "name": "Age calculator",
+    "description": "Calculate an age in years, months and days, and see the days until the next birthday."
+  },
+  {
+    "id": "countdown",
+    "name": "Date countdown",
+    "description": "See how long remains until a date, or how long ago it was."
+  }
+]
