@@ -5,7 +5,10 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
 const root = join(__dirname, '..');
-const svg = readFileSync(join(root, 'public/icons/icon.svg'), 'utf8');
+const svg = readFileSync(join(root, 'public/icons/icon.svg'), 'utf8')
+  .replace(/\sclass="icon"/, '')
+  .replace(/\sstyle="[^"]*"/, '');
+const titledSvg = svg.replace(/(<svg\b[^>]*>)/, '$1<title>Daily Bible</title>');
 const font = (w) => `data:font/woff2;base64,${readFileSync(join(root, `node_modules/@fontsource/poppins/files/poppins-latin-${w}-normal.woff2`)).toString('base64')}`;
 
 (async () => {
@@ -17,10 +20,10 @@ const font = (w) => `data:font/woff2;base64,${readFileSync(join(root, `node_modu
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: join(root, out), omitBackground: transparent });
   };
-  const icon = (size) => svg.replace('<svg ', `<svg width="${size}" height="${size}" style="display:block" `);
+  const icon = (size) => titledSvg.replace(/<svg(?=\s|>)/, `<svg width="${size}" height="${size}" style="display:block"`);
   for (const size of [32, 180, 192, 512]) await shot(icon(size), size, size, `public/icons/icon-${size}.png`, size !== 180);
   // Maskable (Android): full-bleed colour, book kept inside the middle 80%.
-  const maskable = svg.replace('rx="112"', 'rx="0"').replace(/<path|<g/, (m) => `<g transform="translate(51.2 51.2) scale(.8)">${m}`).replace('</svg>', '</g></svg>');
+  const maskable = titledSvg.replace('rx="112"', 'rx="0"').replace(/<path|<g/, (m) => `<g transform="translate(51.2 51.2) scale(.8)">${m}`).replace('</svg>', '</g></svg>');
   await shot(maskable.replace('<svg ', '<svg width="512" height="512" style="display:block" '), 512, 512, 'public/icons/icon-maskable-512.png', false);
   // Social preview (Open Graph): 1200 x 630.
   await shot(
@@ -29,7 +32,7 @@ const font = (w) => `data:font/woff2;base64,${readFileSync(join(root, `node_modu
        ${icon(300)}
        <div><div style="font-size:84px;font-weight:600;color:#1f1f1f;line-height:1.1">Daily Bible</div>
        <div style="margin-top:22px;font-size:36px;color:#6b6b6b;line-height:1.35">Read the Bible online.<br>Simple, free, no ads.</div>
-       <div style="margin-top:36px;width:96px;height:8px;border-radius:4px;background:#e11d48"></div></div>
+       <div style="margin-top:36px;width:96px;height:8px;border-radius:4px;background:#829525"></div></div>
      </div>`,
     1200,
     630,
