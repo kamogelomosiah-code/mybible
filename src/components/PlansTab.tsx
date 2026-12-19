@@ -1,6 +1,8 @@
 import { ArrowRight, Clock, PenLine, Plus, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { ARTICLES } from '../data/explore.ts';
+import { BOOKS } from '../data/books.ts';
+import { BOOK_DESCRIPTIONS } from '../data/bookDescriptions.ts';
 import { STARTER_PLANS } from '../data/plans.ts';
 import { SermonsSection } from './Sermons.tsx';
 import { SeasonsSection } from './Seasons.tsx';
@@ -60,6 +62,43 @@ export function PlansTab() {
 
   return (
     <div className="space-y-10">
+      <section>
+        <h2 className="mb-1 text-xl font-semibold">Books of the Bible</h2>
+        <p className="mb-4 text-sm text-subtle">A quick introduction to every book. Choose one to start reading.</p>
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {BOOKS.map((book) => (
+            <li key={book.code}>
+              <a href={link(`/books/${book.code}`)} className="block h-full rounded-3xl bg-card p-4 transition hover:bg-tonal/60">
+                <span className="font-semibold">{book.name}</span>
+                <span className="mt-1 block text-sm leading-relaxed text-subtle">{BOOK_DESCRIPTIONS[book.code]}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <h2 className="mb-1 text-xl font-semibold">Reading for how you feel</h2>
+        <p className="mb-4 text-sm text-subtle">Choose a short plan for the season you’re in.</p>
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {[
+            ['Feeling anxious', 'peace-7'],
+            ['Grieving or carrying a lot', 'psalms-hard-days'],
+            ['Looking for hope', 'promised-kept-7'],
+            ['Trying to forgive', 'forgiveness-7'],
+            ['Wanting joy in a hard season', 'philippians-4'],
+          ].map(([feeling, id]) => {
+            const plan = STARTER_PLANS.find((item) => item.id === id);
+            return plan ? (
+              <li key={id} className="rounded-3xl bg-card p-4">
+                <p className="mb-2 text-sm font-medium text-subtle">{feeling}</p>
+                <PlanTile plan={summarize(plan)} />
+              </li>
+            ) : null;
+          })}
+        </ul>
+      </section>
+
       {me?.admin && (
         <a href={link('/admin')} className="flex items-center gap-3 rounded-3xl bg-tonal px-5 py-4 text-on-tonal transition hover:brightness-95">
           <ShieldCheck size={22} className="shrink-0" />

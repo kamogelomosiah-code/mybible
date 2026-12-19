@@ -1,11 +1,15 @@
 import { ArrowLeft, BookOpen, LibraryBig, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { RichText } from '../components/RichText.tsx';
+import { ScriptureSources } from '../components/ScriptureSources.tsx';
 import { IconLink, TopBar } from '../components/ui.tsx';
 import { listSavedAnswers, removeSavedAnswer, type SavedAnswer } from '../lib/myBooks.ts';
+import { usePrefs } from '../lib/prefs.ts';
 import { link } from '../lib/router.ts';
+import { extractScriptureReferences } from '../lib/scriptureSources.ts';
 
 export function MyBooks() {
+  const { translation } = usePrefs();
   const [items, setItems] = useState<SavedAnswer[]>(listSavedAnswers);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -38,6 +42,7 @@ export function MyBooks() {
                 </div>
                 <p className="mt-4 rounded-2xl bg-page p-3 text-sm text-subtle">{item.prompt}</p>
                 <div className="mt-4 leading-relaxed"><RichText text={item.answer} /></div>
+                {extractScriptureReferences(item.answer).length > 0 && <ScriptureSources answer={item.answer} translation={translation} />}
               </li>
             ))}
           </ul>
@@ -46,7 +51,7 @@ export function MyBooks() {
             <LibraryBig size={30} className="mx-auto text-accent" />
             <h2 className="mt-3 font-semibold">Your library is ready</h2>
             <p className="mx-auto mt-1 max-w-sm text-sm leading-relaxed text-subtle">When you ask a Bible question or create a reading guide, save the result here to revisit it later.</p>
-            <a href={link('/ask')} className="mt-5 inline-flex h-11 items-center rounded-full bg-accent px-5 font-medium text-on-accent">Ask the Bible</a>
+            <a href={link('/ask')} className="mt-5 inline-flex h-11 items-center rounded-full bg-accent px-5 font-medium text-on-accent">Research the Bible</a>
           </div>
         )}
       </main>

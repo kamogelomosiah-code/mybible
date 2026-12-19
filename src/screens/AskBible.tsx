@@ -1,18 +1,20 @@
 import { ArrowLeft, BookmarkPlus, BookOpen, BookOpenCheck, Check, LibraryBig, Send, Sparkles } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { RichText } from '../components/RichText.tsx';
+import { ScriptureSources } from '../components/ScriptureSources.tsx';
 import { ShareAs } from '../components/ShareAs.tsx';
 import { canPost, VerifyGate } from '../components/VerifyGate.tsx';
 import { IconLink, TopBar } from '../components/ui.tsx';
 import { BOOKS, refName } from '../data/books.ts';
 import { TRANSLATION_BY_ID } from '../data/translations.ts';
 import { explain } from '../lib/ai.ts';
-import { loadBook } from '../lib/bible.ts';
+import { getPassage, loadBook } from '../lib/bible.ts';
 import { createPost, feedChanged, useCommunityAvailable } from '../lib/community.ts';
 import { saveAnswer } from '../lib/myBooks.ts';
 import { useMe } from '../lib/me.ts';
 import { usePrefs } from '../lib/prefs.ts';
 import { link } from '../lib/router.ts';
+import { extractScriptureReferences } from '../lib/scriptureSources.ts';
 
 interface Turn {
   id: string;
@@ -27,6 +29,24 @@ interface Turn {
 }
 
 const field = 'w-full rounded-2xl border-2 border-line bg-page px-4 text-base outline-none focus:border-accent';
+
+async function verifySources(answer: string, translation: string): Promise<void> {
+  const references = extractScriptureReferences(answer);
+  if (!references.length) throw new Error('No specific Bible verse citations were returned. Please ask again for an answer supported by Scripture.');
+  if (references.length > 12) throw new Error('The answer included too many citations to verify. Please ask again for a shorter, focused answer.');
+  const results = await Promise.all(references.map(async (reference) => {
+    if (!reference.from || !reference.to || reference.to < reference.from) return false;
+    try {
+      const passage = await getPassage(translation, reference.book, reference.chapter, reference.from, reference.to);
+      return passage.verses.length === reference.to - reference.from + 1;
+    } catch {
+      return false;
+    }
+  }));
+  if (results.some((valid) => !valid)) {
+    throw new Error('One or more cited verses could not be verified in this translation. Please ask again or choose a different translation.');
+  }
+}
 
 export function AskBible({ question = '' }: { question?: string }) {
   const { translation, name } = usePrefs();
@@ -66,22 +86,25 @@ export function AskBible({ question = '' }: { question?: string }) {
       }
       const previous = turns.at(-1);
       setTurns((list) => [...list, { id, question, answer: '', reference, kind, loading: true, error: '', saved: false, shared: false }]);
-      await explain(
-        {
-          kind: kind === 'guide' ? 'guide' : 'question',
-          reference,
-          text,
-          ...(context ? { context } : {}),
-          translation: TRANSLATION_BY_ID[translation]?.name ?? translation,
-          ...(book ? { book, chapter } : {}),
-          question,
-          ...(previous?.answer ? { previous: { question: previous.question, answer: previous.answer } } : {}),
-        },
-        (answer) => setTurns((list) => list.map((turn) => turn.id === id ? { ...turn, answer } : turn)),
-      ).then(
-        (answer) => setTurns((list) => list.map((turn) => turn.id === id ? { ...turn, answer, loading: false } : turn)),
-        (reason: Error) => setTurns((list) => list.map((turn) => turn.id === id ? { ...turn, loading: false, error: reason.message } : turn)),
-      );
+      try {
+        const answer = await explain(
+          {
+            kind: kind === 'guide' ? 'guide' : 'question',
+            reference,
+            text,
+            ...(context ? { context } : {}),
+            translation: TRANSLATION_BY_ID[translation]?.name ?? translation,
+            ...(book ? { book, chapter } : {}),
+            question,
+            ...(previous?.answer ? { previous: { question: previous.question, answer: previous.answer } } : {}),
+          },
+          () => undefined,
+        );
+        await verifySources(answer, translation);
+        setTurns((list) => list.map((turn) => turn.id === id ? { ...turn, answer, loading: false } : turn));
+      } catch (reason) {
+        setTurns((list) => list.map((turn) => turn.id === id ? { ...turn, loading: false, error: (reason as Error).message } : turn));
+      }
     } catch (reason) {
       const message = (reason as Error).message;
       setError(message);
@@ -128,14 +151,14 @@ export function AskBible({ question = '' }: { question?: string }) {
     <div className="min-h-dvh pb-16">
       <TopBar
         left={<IconLink href={link('/')} label="Home"><ArrowLeft size={22} /></IconLink>}
-        title={<span className="text-base font-semibold">Ask the Bible</span>}
+        title={<span className="text-base font-semibold">Research</span>}
         right={<IconLink href={link('/my-books')} label="My Books"><LibraryBig size={20} /></IconLink>}
       />
       <main className="mx-auto max-w-2xl px-5 pt-7 lg:pt-12">
         <div className="mb-6 rounded-[28px] bg-gradient-to-br from-tonal via-card to-card p-6 ring-1 ring-line sm:p-8">
           <div className="flex items-center gap-2 text-accent"><Sparkles size={20} /><span className="text-xs font-semibold uppercase tracking-[0.18em]">A thoughtful place to begin</span></div>
-          <h1 className="mt-3 font-serif text-3xl leading-tight sm:text-4xl">Ask a question. Find a way into the Word.</h1>
-          <p className="mt-3 max-w-xl leading-relaxed text-subtle">Explore a Bible question, make a reading guide, and keep or share the answer that helps you.</p>
+          <h1 className="mt-3 font-serif text-3xl leading-tight sm:text-4xl">Research the Bible, verse by verse.</h1>
+          <p className="mt-3 max-w-xl leading-relaxed text-subtle">Ask a question and continue the conversation. Answers are grounded in Scripture, with source verses you can open and read.</p>
         </div>
 
         <form onSubmit={ask} className="space-y-4 rounded-3xl bg-card p-4 sm:p-5">
@@ -181,6 +204,7 @@ export function AskBible({ question = '' }: { question?: string }) {
                 {turn.answer ? <RichText text={turn.answer} /> : turn.loading ? <p className="animate-pulse text-subtle">Thinking through your question…</p> : null}
                 {turn.error && <p role="alert" className="mt-3 text-sm font-medium text-[#b3261e] dark:text-[#f2b8b5]">{turn.error}</p>}
               </div>
+              {!turn.loading && turn.answer && <ScriptureSources answer={turn.answer} translation={translation} />}
               {!turn.loading && turn.answer && (
                 <>
                   <div className="mt-5 flex flex-wrap gap-2">

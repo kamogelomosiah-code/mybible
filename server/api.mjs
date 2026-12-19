@@ -64,6 +64,8 @@ const AI_SYSTEM = [
   'One concrete detail beats general comments: a word in the original Hebrew or Greek, a custom of the time, or a link to another passage (book chapter:verse) when it truly sheds light.',
   'Where useful, connect it to ordinary life with a clear, familiar picture.',
   'If a passage is hard or troubling, say so honestly and kindly instead of smoothing it over. Where Christian traditions differ, say so in a few words.',
+  'Use the Bible as the only authority for answers; do not rely on outside sources or unsupported assumptions. If Scripture does not address a question, say that plainly.',
+  'End every answer with a line beginning "Sources:" and list one to three specific Bible references (book, chapter and verse) that directly support it. Never invent references or claim a verse says more than it does.',
   'Stay faithful to the text and to mainstream Christian scholarship. Do not invent quotes, dates or facts; if you are not sure, say so. Do not preach or pressure.',
 ].join(' ');
 const READING_GUIDE_SYSTEM = [
@@ -117,6 +119,7 @@ export async function explainPrompt({ guides, body, kind, reference, translation
     parts.push(`Chapter overview: ${overview.summary}${overview.background ? ` ${overview.background}` : ''}${flow ? ` Parts: ${flow}.` : ''}${overview.together ? ` Big idea: ${overview.together}` : ''}`);
   }
   if (kind === 'question' && prevQ && prevA) parts.push(`The reader asked before: "${prevQ}"\nYou answered: "${prevA}"\nNow they follow up. Build on that answer; do not repeat it.`);
+  if (kind === 'question') parts.push('Answer from the Bible alone. Support the answer with one to three specific book, chapter and verse references that directly support each key point. If the Bible does not address the question, say so and do not guess.');
   parts.push(kind === 'question' || kind === 'guide' ? question : AI_KINDS[kind]);
   return parts.join('\n\n');
 }
