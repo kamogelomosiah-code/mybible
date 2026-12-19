@@ -5,7 +5,7 @@
 import { sseJson } from './sse.mjs';
 
 /** A low-cost model that writes plain, warm English well. Change it with OPENROUTER_MODEL. */
-export const DEFAULT_OPENROUTER_MODEL = 'openai/gpt-4o-mini';
+export const DEFAULT_OPENROUTER_MODEL = 'prime-intellect/intellect-4:free';
 
 export class OpenRouterError extends Error {
   constructor(status, message) {
