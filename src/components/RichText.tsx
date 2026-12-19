@@ -2,14 +2,14 @@ import type { ReactNode } from 'react';
 import { parseRichText, type Inline } from '../lib/richText.ts';
 
 function inline(parts: Inline[]): ReactNode[] {
-  return parts.map((p, i) => (p.bold ? <strong key={i} className="font-semibold">{p.text}</strong> : p.italic ? <em key={i}>{p.text}</em> : p.text));
+  return parts.map((p, i) => (p.bold ? <strong key={i} className="font-semibold text-ink">{p.text}</strong> : p.italic ? <em key={i}>{p.text}</em> : p.text));
 }
 
 /** An AI answer with light formatting. `tail` (the typing cursor) is drawn at the very end. */
-export function RichText({ text, tail }: { text: string; tail?: ReactNode }) {
+export function RichText({ text, tail, className = '' }: { text: string; tail?: ReactNode; className?: string }) {
   const blocks = parseRichText(text);
   return (
-    <div className="space-y-3">
+    <div className={`space-y-3 ${className}`}>
       {blocks.map((b, i) => {
         const end = i === blocks.length - 1 ? tail : null;
         if (b.type === 'heading') {

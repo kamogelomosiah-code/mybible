@@ -122,12 +122,12 @@ export function PlansTab() {
       <section>
         <h2 className="mb-1 text-xl font-semibold">Reading plans</h2>
         <p className="mb-4 text-sm text-subtle">A little each day, with a short guide to every reading. Your progress stays on this device{account.user ? ' and your account' : ''}.</p>
-        <div role="tablist" aria-label="Themes" className="-mx-1 mb-4 flex gap-1.5 overflow-x-auto px-1 pb-1">
-          <button role="tab" aria-selected={topic === 'all'} onClick={() => setTopic('all')} className={chip(topic === 'all')}>
+        <div role="tablist" aria-label="Themes" className="-mx-1 mb-4 flex flex-wrap gap-2 px-1">
+          <button role="tab" aria-selected={topic === 'all'} onClick={() => setTopic('all')} className={`${chip(topic === 'all')} px-3 text-xs sm:text-sm`}>
             All
           </button>
           {PLAN_TOPICS.map((t) => (
-            <button key={t.id} role="tab" aria-selected={topic === t.id} onClick={() => setTopic(t.id)} className={chip(topic === t.id)}>
+            <button key={t.id} role="tab" aria-selected={topic === t.id} onClick={() => setTopic(t.id)} className={`${chip(topic === t.id)} px-3 text-xs sm:text-sm`}>
               {t.label}
             </button>
           ))}

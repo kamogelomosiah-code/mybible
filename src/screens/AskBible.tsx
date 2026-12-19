@@ -1,5 +1,5 @@
 import { ArrowLeft, BookmarkPlus, BookOpen, BookOpenCheck, Check, LibraryBig, Send, Sparkles } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { RichText } from '../components/RichText.tsx';
 import { ShareAs } from '../components/ShareAs.tsx';
 import { canPost, VerifyGate } from '../components/VerifyGate.tsx';
@@ -35,6 +35,7 @@ export function AskBible({ question = '' }: { question?: string }) {
   const [book, setBook] = useState('');
   const [chapter, setChapter] = useState(1);
   const [prompt, setPrompt] = useState(question);
+  const promptRef = useRef<HTMLTextAreaElement>(null);
   const [kind, setKind] = useState<'answer' | 'guide'>('answer');
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
@@ -43,6 +44,13 @@ export function AskBible({ question = '' }: { question?: string }) {
   const [shareError, setShareError] = useState('');
   const [libraryError, setLibraryError] = useState('');
   const [error, setError] = useState('');
+
+  useLayoutEffect(() => {
+    const textarea = promptRef.current;
+    if (!textarea) return;
+    textarea.style.height = 'auto';
+    textarea.style.height = `${textarea.scrollHeight}px`;
+  }, [prompt]);
 
   const ask = async (event: FormEvent) => {
     event.preventDefault();
@@ -151,7 +159,7 @@ export function AskBible({ question = '' }: { question?: string }) {
           </div>
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium">{kind === 'guide' ? 'What would you like to read about?' : 'What would you like to understand?'}</span>
-            <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={300} rows={3} placeholder={kind === 'guide' ? 'For example: finding hope when life feels uncertain' : 'For example: What does the Bible say about forgiveness?'} className={`${field} resize-y py-3`} />
+            <textarea ref={promptRef} value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={300} rows={1} placeholder={kind === 'guide' ? 'For example: finding hope when life feels uncertain' : 'For example: What does the Bible say about forgiveness?'} className={`${field} resize-none overflow-hidden py-3`} />
           </label>
           <details className="group rounded-2xl bg-page p-3">
             <summary className="cursor-pointer select-none text-sm font-medium text-accent">Focus on a passage (optional)</summary>
@@ -166,7 +174,7 @@ export function AskBible({ question = '' }: { question?: string }) {
           </details>
           {error && <p role="alert" className="text-sm font-medium text-[#b3261e] dark:text-[#f2b8b5]">{error}</p>}
           <button type="submit" disabled={!prompt.trim() || busy} className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-accent px-5 font-semibold text-on-accent shadow-sm disabled:opacity-50">
-            {busy ? <span className="animate-pulse">Preparing your answer…</span> : <><Send size={17} /> {kind === 'guide' ? 'Create reading guide' : 'Ask'}</>}
+            {busy ? <span className="animate-pulse">Thinking…</span> : <><Send size={17} /> {kind === 'guide' ? 'Make guide' : 'Ask'}</>}
           </button>
           <p className="text-center text-xs text-muted">AI can make mistakes. Read the Bible passage for yourself too.</p>
         </form>

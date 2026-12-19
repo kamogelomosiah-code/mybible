@@ -1,6 +1,7 @@
 // Shared pieces for AI-written words: a South African language picker and a hook that streams (and remembers) an answer.
 import { Languages } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { RichText } from './RichText.tsx';
 import { SA_LANGUAGES, type SaLanguage } from '../data/saLanguages.ts';
 import { explain, type ExplainRequest } from '../lib/ai.ts';
 
@@ -78,13 +79,11 @@ export function useAiText(req: ExplainRequest | null): { text: string; loading: 
 
 /** Paragraphs of AI text, with a blinking caret while it is still arriving. */
 export function AiParagraphs({ text, loading, className = '' }: { text: string; loading: boolean; className?: string }) {
-  const paras = text.split(/\n\s*\n|\n/).map((p) => p.trim()).filter(Boolean);
   return (
-    <div className={`space-y-3 text-[16.5px] leading-relaxed ${className}`}>
-      {paras.map((p, i) => (
-        <p key={i}>{p.replace(/\*\*/g, '')}</p>
-      ))}
-      {loading && <span className="inline-block h-4 w-2 animate-pulse rounded-sm bg-accent align-middle" aria-hidden />}
-    </div>
+    <RichText
+      text={text}
+      tail={loading ? <span className="inline-block h-4 w-2 animate-pulse rounded-sm bg-accent align-middle" aria-hidden /> : undefined}
+      className={`text-[16.5px] leading-relaxed ${className}`}
+    />
   );
 }

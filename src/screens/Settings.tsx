@@ -1,6 +1,6 @@
 import { APP_NAME } from '../config.ts';
-import { ArrowLeft, Check, Plus } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { ArrowLeft, Check, Maximize, Minimize, Plus } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { IconLink, LinkButton, SecondaryButton, TopBar } from '../components/ui.tsx';
 import { setChapterIntro, useChapterIntro } from '../lib/chapterIntro.ts';
 import { usePrefs, updatePrefs } from '../lib/prefs.ts';
@@ -44,6 +44,17 @@ export function SettingsScreen() {
   const [signingOut, setSigningOut] = useState(false);
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const [passkeyMessage, setPasskeyMessage] = useState('');
+  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreenSupported, setFullscreenSupported] = useState(false);
+  const [fullscreenError, setFullscreenError] = useState('');
+
+  useEffect(() => {
+    const syncFullscreen = () => setFullscreen(Boolean(document.fullscreenElement));
+    setFullscreenSupported(Boolean(document.fullscreenEnabled && document.documentElement.requestFullscreen));
+    syncFullscreen();
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    return () => document.removeEventListener('fullscreenchange', syncFullscreen);
+  }, []);
 
   const signOut = async () => {
     setSigningOut(true);
@@ -68,6 +79,16 @@ export function SettingsScreen() {
       setPasskeyMessage('Could not create a passkey. Try again on a supported device.');
     } finally {
       setPasskeyBusy(false);
+    }
+  };
+
+  const toggleFullscreen = async () => {
+    setFullscreenError('');
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch (reason) {
+      setFullscreenError((reason as Error).message || 'Could not change fullscreen mode.');
     }
   };
 
@@ -108,6 +129,23 @@ export function SettingsScreen() {
             ]}
             onPick={(theme) => updatePrefs({ theme })}
           />
+        </Section>
+
+        <Section title="Screen">
+          <button
+            type="button"
+            onClick={() => void toggleFullscreen()}
+            disabled={!fullscreenSupported}
+            aria-pressed={fullscreen}
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-tonal px-5 text-sm font-semibold text-on-tonal disabled:opacity-50"
+          >
+            {fullscreen ? <Minimize size={17} /> : <Maximize size={17} />}
+            {fullscreen ? 'Exit full screen' : 'Full screen'}
+          </button>
+          <p className="mt-3 text-sm text-subtle">
+            {fullscreenSupported ? 'Use more of your screen for reading.' : 'Full screen is not available in this browser.'}
+          </p>
+          {fullscreenError && <p role="alert" className="mt-2 text-sm font-medium text-[#b3261e] dark:text-[#f2b8b5]">{fullscreenError}</p>}
         </Section>
 
         <Section title="Accent colour">

@@ -1,5 +1,5 @@
 import { ArrowRight, Bookmark, BookOpen, LibraryBig, Quote, Search, Settings as Gear, Share2, Sparkles } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { BookGrid } from '../components/BookGrid.tsx';
 import { CommunityFeed } from '../components/Community.tsx';
 import { ActivePlanCard } from '../components/PlanParts.tsx';
@@ -31,9 +31,17 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
   const plan = activePlans(usePlans().items)[0];
   const [sharing, setSharing] = useState(false);
   const [question, setQuestion] = useState('');
+  const questionRef = useRef<HTMLTextAreaElement>(null);
   const [now] = useState(() => new Date());
   const verse = pickForDay(VERSE_OF_DAY, now);
   const reference = `${refName(verse.book)} ${verse.chapter}:${verse.verse}`;
+
+  useLayoutEffect(() => {
+    const textarea = questionRef.current;
+    if (!textarea) return;
+    textarea.style.height = 'auto';
+    textarea.style.height = `${textarea.scrollHeight}px`;
+  }, [question]);
 
   return (
     <div className="min-h-dvh">
@@ -59,7 +67,7 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
           <section className="mt-5 rounded-[24px] bg-card p-4 sm:p-5" aria-labelledby="ask-home-heading">
             <h2 id="ask-home-heading" className="text-base font-semibold">Ask My Bible</h2>
             <form
-              className="mt-3 flex gap-2"
+              className="mt-3 flex items-start gap-2"
               onSubmit={(event: FormEvent) => {
                 event.preventDefault();
                 const text = question.trim();
@@ -68,13 +76,14 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
             >
               <label className="relative min-w-0 flex-1">
                 <span className="sr-only">Ask a question about the Bible</span>
-                <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
-                <input
-                  type="search"
+                <Search size={18} className="pointer-events-none absolute left-4 top-4 text-muted" aria-hidden />
+                <textarea
+                  ref={questionRef}
+                  rows={1}
                   value={question}
                   onChange={(event) => setQuestion(event.target.value)}
                   placeholder="What would you like to understand?"
-                  className="h-12 w-full rounded-full bg-page pl-11 pr-4 text-base outline-none ring-accent transition focus:ring-2"
+                  className="min-h-12 w-full resize-none overflow-hidden rounded-2xl bg-page py-3 pl-11 pr-4 text-base leading-6 outline-none ring-accent transition focus:ring-2"
                 />
               </label>
               <button
