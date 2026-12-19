@@ -97,7 +97,9 @@ test('explain: answers are grounded in the chapter overview, and follow-ups buil
   const p = await explainPrompt({ guides, ...base, body: { book: 'JHN', chapter: 3, previous: { question: 'What does this mean?', answer: 'God gives his Son.' } } });
   assert.match(p, /Chapter overview: Nicodemus visits Jesus\. Parts: 1–15 Born from above\. Big idea: New life is a gift\./);
   assert.match(p, /You answered: "God gives his Son\."/);
-  assert.match(p, /Why "so loved"\?$/);
+  assert.match(p, /Why "so loved"\?/);
+  assert.match(p, /Answer from the Bible alone/);
+  assert.match(p, /specific book, chapter and verse references/);
   const plain = await explainPrompt({ guides, ...base, kind: 'meaning', body: { previous: { question: 'q', answer: 'a' } } });
   assert.doesNotMatch(plain, /overview|You answered/, 'no overview without a chapter, and no follow-up for the fixed tabs');
 });
