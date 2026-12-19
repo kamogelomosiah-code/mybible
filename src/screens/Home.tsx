@@ -121,25 +121,28 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
         </aside>
 
         <main className="pt-8 lg:pt-12">
-          <nav aria-label="Home sections" className="mb-6 grid grid-cols-4 gap-1 rounded-full bg-card p-1 lg:max-w-xl">
+          <nav aria-label="Home sections" className="mb-6 grid grid-cols-3 gap-1 rounded-[26px] bg-card p-1 sm:grid-cols-5 lg:max-w-2xl">
             {(
               [
                 ['read', link('/'), 'Read', BookOpen],
                 ['plans', link('/explore'), 'Explore', Compass],
                 ['community', link('/community'), 'Community', Users],
                 ['ask', link('/ask'), 'Ask Bible', Sparkles],
+                ['my-books', link('/my-books'), 'My Books', LibraryBig],
               ] as const
             ).map(([id, href, label, Icon]) => (
               <a
                 key={id}
                 href={href}
                 aria-current={tab === id ? 'page' : undefined}
-                className={`flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-full px-1 text-[12px] font-medium transition-colors min-[360px]:text-[13px] min-[400px]:text-[14px] sm:gap-2 ${
-                  (id === 'ask' ? false : tab === id) ? 'bg-tonal text-on-tonal shadow-sm' : 'text-subtle hover:bg-tonal/60'
+                className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-[21px] px-1 text-[12px] font-medium transition-colors sm:min-h-12 sm:flex-row sm:gap-1.5 sm:text-[13px] ${
+                  ((id === 'read' && tab === 'read') || (id === 'plans' && tab === 'plans') || (id === 'community' && tab === 'community'))
+                    ? 'bg-tonal text-on-tonal shadow-sm'
+                    : 'text-subtle hover:bg-tonal/60'
                 }`}
               >
-                <Icon size={17} className="hidden shrink-0 min-[400px]:block" />
-                <span className="truncate">{label}</span>
+                <Icon size={17} className="shrink-0" />
+                <span className="whitespace-nowrap">{label}</span>
               </a>
             ))}
           </nav>
@@ -149,6 +152,38 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
             <PlansTab />
           ) : (
             <>
+              <section className="mb-7" aria-labelledby="bible-tools-heading">
+                <div className="mb-3 flex items-center justify-between">
+                  <h2 id="bible-tools-heading" className="text-xl font-semibold">Bible tools</h2>
+                  <span className="text-xs font-medium text-subtle">Made to help you grow</span>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <a href={link('/ask')} className="group flex min-h-28 items-start gap-4 rounded-[24px] bg-card p-5 transition hover:bg-tonal/60 active:scale-[0.99]">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-tonal text-accent">
+                      <Sparkles size={20} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold">Ask the Bible</span>
+                      <span className="mt-1 block text-sm leading-relaxed text-subtle">Get thoughtful answers or create a reading guide.</span>
+                      <span className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-accent">
+                        Open tool <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" />
+                      </span>
+                    </span>
+                  </a>
+                  <a href={link('/my-books')} className="group flex min-h-28 items-start gap-4 rounded-[24px] bg-card p-5 transition hover:bg-tonal/60 active:scale-[0.99]">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-tonal text-accent">
+                      <LibraryBig size={20} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold">My Books</span>
+                      <span className="mt-1 block text-sm leading-relaxed text-subtle">Revisit Bible answers and guides you saved.</span>
+                      <span className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-accent">
+                        View library <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" />
+                      </span>
+                    </span>
+                  </a>
+                </div>
+              </section>
               <div className="mb-4 flex items-center justify-between gap-3">
                 <h2 className="text-xl font-semibold">The Bible</h2>
                 <TranslationChip />
