@@ -8,6 +8,7 @@ import { ACCENTS, accentColors, DEFAULT_ACCENT, isAccent, isCustomAccent } from 
 import type { TextSize, Theme } from '../lib/types.ts';
 import { useAccount } from '../state/account.tsx';
 import { link } from '../lib/router.ts';
+import { startRegistration, type PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -41,6 +42,8 @@ export function SettingsScreen() {
   const account = useAccount();
   const intro = useChapterIntro();
   const [signingOut, setSigningOut] = useState(false);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const [passkeyMessage, setPasskeyMessage] = useState('');
 
   const signOut = async () => {
     setSigningOut(true);
@@ -48,6 +51,23 @@ export function SettingsScreen() {
       await account.cloud?.signOut();
     } finally {
       setSigningOut(false);
+    }
+  };
+
+  const createPasskey = async () => {
+    if (!account.cloud) return;
+    setPasskeyBusy(true);
+    setPasskeyMessage('');
+    try {
+      const options = await account.cloud.passkeyRegisterOptions();
+      const challenge = String(options.challenge);
+      const response = await startRegistration({ optionsJSON: options as unknown as PublicKeyCredentialCreationOptionsJSON });
+      await account.cloud.passkeyRegister(challenge, response);
+      setPasskeyMessage('Passkey created. You can use it to sign in on this device.');
+    } catch {
+      setPasskeyMessage('Could not create a passkey. Try again on a supported device.');
+    } finally {
+      setPasskeyBusy(false);
     }
   };
 
@@ -172,6 +192,13 @@ export function SettingsScreen() {
                 <SecondaryButton onClick={signOut} disabled={signingOut}>
                   Sign out
                 </SecondaryButton>
+                <div className="border-t border-line pt-4">
+                  <p className="mb-3 text-sm text-subtle">Use Face ID, Touch ID, fingerprint or your Android screen lock instead of typing a password.</p>
+                  <SecondaryButton onClick={() => void createPasskey()} disabled={passkeyBusy}>
+                    {passkeyBusy ? 'Waiting…' : 'Create a passkey'}
+                  </SecondaryButton>
+                  {passkeyMessage && <p aria-live="polite" className="mt-3 text-sm text-subtle">{passkeyMessage}</p>}
+                </div>
               </div>
             ) : (
               <div className="space-y-4">

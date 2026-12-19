@@ -1,5 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createApi } from './api.mjs';
 import { createAccounts, createMasterStore } from './accounts.mjs';
@@ -7,6 +8,7 @@ import { createMasterApi } from './masterapi.mjs';
 import { createMockMasterApi } from './mockMasterApi.mjs';
 
 let mock, kvServer, site, base, clock;
+const emailCodes = new Map();
 
 const listen = (server) => new Promise((r) => server.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${server.address().port}`)));
 
@@ -18,7 +20,26 @@ before(async () => {
   const master = createMasterApi({ url: kvUrl, key: 'k' });
   const accounts = createAccounts({ store: createMasterStore(master), now: () => clock });
   const bibleText = (b, c) => (b === 'PSA' && c === 23 ? ['The LORD is my shepherd; I shall not want.', 'He makes me lie down in green pastures.'] : null);
-  const api = createApi({ master, accounts, bibleText, allowedOrigins: ['https://pages.example.org'], admins: ['Admin@Example.com'], ipLimit: 1000, now: () => clock, log: { warn() {}, error() {} } });
+  const api = createApi({
+    master,
+    accounts,
+    bibleText,
+    allowedOrigins: ['https://pages.example.org'],
+    admins: ['Admin@Example.com'],
+    emailjs: { serviceId: 'service-test', templateId: 'template-test', publicKey: 'public-test' },
+    emailjsFetch: async (url, options) => {
+      assert.equal(url, 'https://api.emailjs.com/api/v1.0/email/send');
+      const { template_params: params } = JSON.parse(options.body);
+      assert.equal(params.to_email, params.email);
+      assert.match(params.passcode, /^\d{6}$/);
+      emailCodes.set(params.email, params.passcode);
+      return new Response('OK', { status: 200 });
+    },
+    otpSecret: 'test-reset-secret',
+    ipLimit: 1000,
+    now: () => clock,
+    log: { warn() {}, error() {} },
+  });
   site = createServer(async (req, res) => {
     if (!(await api(req, res))) res.writeHead(404).end();
   });
@@ -71,7 +92,7 @@ const unnamed = async () => {
   assert.equal(r.status, 200, JSON.stringify(r.body));
   return u;
 };
-test('health says accounts are on and whether PIN reset by email works', async () => {
+test('health says accounts are on and whether EmailJS password reset is configured', async () => {
   assert.deepEqual((await call('GET', '/api/health')).body, { ok: true, accounts: true, email: true, ai: true, community: true, plans: true, guides: true, presence: true, likes: true, social: true, reviews: true, groups: true });
 });
 
@@ -111,6 +132,19 @@ test('sign up returns a session; the PIN is stored only as a salted hash', async
   assert.deepEqual(me.body.user, { uid: a.uid, email: 'nadine@example.com', username: 'nadine_m', name: 'Nadine Mosia' });
   // The name is on the profile at once, so sharing doesn't ask again.
   assert.equal((await call('GET', '/api/profile', null, { token: a.token })).body.profile.name, 'Nadine Mosia');
+});
+
+test('sign up stores a password hash and signs in with the email/password pair', async () => {
+  const email = fresh();
+  const password = 'safe-example-password';
+  const created = await call('POST', '/api/auth/signup', { email, name: 'Sam Ndlovu', password });
+  assert.equal(created.status, 200);
+  const account = [...mock.store.values()].find((value) => value?.email === email);
+  assert.ok(account.passwordHash.startsWith('scrypt$'));
+  assert.equal(account.pinHash, undefined);
+  assert.ok(!JSON.stringify(account).includes(password));
+  const signedIn = await call('POST', '/api/auth/signin', { login: email, password });
+  assert.equal(signedIn.body.user.email, email);
 });
 
 test('sign up refuses bad input with the codes the app understands', async () => {
@@ -166,37 +200,41 @@ test('five wrong PINs lock the account for 15 minutes, even with the right PIN; 
   assert.equal((await call('POST', '/api/auth/signin', { login: a.email, pin: a.pin })).status, 200);
 });
 
-test('forgot PIN: shows the hint the reader wrote, and where the code goes, without the full email', async () => {
+test('password recovery never exposes a saved PIN hint', async () => {
   const a = await signUp(fresh(), '7302', { hint: 'the year we moved to Soweto' });
-  const r = await call('POST', '/api/auth/recover', { login: a.username });
-  assert.deepEqual(r.body, { hint: 'the year we moved to Soweto', email: `${a.email.slice(0, 2)}•••@example.com`, locked: false });
-  assert.equal((await call('POST', '/api/auth/recover', { login: 'nobody_here' })).body.error.code, 'auth/user-not-found');
+  assert.equal((await call('POST', '/api/auth/recover', { login: a.username })).status, 404);
+  const unknown = await call('POST', '/api/auth/reset', { login: 'unknown@example.com' });
+  assert.deepEqual(unknown.body, { ok: true, email: '' });
 });
 
-test('forgot PIN: an emailed code sets a new PIN, unlocks the account and ends old sessions', async () => {
+test('password reset emails a one-time code, updates the password and ends old sessions', async () => {
   const a = await signUp();
   for (let i = 0; i < 5; i++) await call('POST', '/api/auth/signin', { login: a.email, pin: '5555' });
   const sent = await call('POST', '/api/auth/reset', { login: a.username });
   assert.equal(sent.status, 200);
   assert.ok(sent.body.email.includes('•••'));
-  const code = mock.codes.get(a.email);
-  const bad = await call('POST', '/api/auth/reset/confirm', { login: a.email, code: code === '111111' ? '222222' : '111111', pin: '2580' });
+  const code = emailCodes.get(a.email);
+  const codeKey = `bible-reset-code-${createHash('sha256').update(a.email).digest('hex')}`;
+  const storedCode = mock.store.get(codeKey);
+  assert.match(storedCode.digest, /^[a-f0-9]{64}$/);
+  assert.ok(!JSON.stringify(storedCode).includes(code));
+  const bad = await call('POST', '/api/auth/reset/confirm', { login: a.email, code: code === '111111' ? '222222' : '111111', password: 'strong-new-password' });
   assert.equal(bad.body.error.code, 'auth/invalid-action-code');
-  assert.equal((await call('POST', '/api/auth/reset/confirm', { login: a.email, code, pin: '1111' })).body.error.code, 'auth/weak-pin');
-  const ok = await call('POST', '/api/auth/reset/confirm', { login: a.email, code, pin: '2580', hint: 'a phone’s middle column' });
+  assert.equal((await call('POST', '/api/auth/reset/confirm', { login: a.email, code, password: 'short' })).body.error.code, 'auth/weak-password');
+  const ok = await call('POST', '/api/auth/reset/confirm', { login: a.email, code, password: 'strong-new-password' });
   assert.equal(ok.status, 200);
   assert.equal(ok.body.user.email, a.email);
   assert.equal((await call('GET', '/api/auth/me', null, { token: a.token })).status, 401, 'the old session ended');
   assert.equal((await call('POST', '/api/auth/signin', { login: a.email, pin: a.pin })).status, 401);
-  assert.equal((await call('POST', '/api/auth/signin', { login: a.email, pin: '2580' })).status, 200);
-  assert.equal((await call('POST', '/api/auth/recover', { login: a.email })).body.hint, 'a phone’s middle column');
+  assert.equal((await call('POST', '/api/auth/signin', { login: a.email, password: 'strong-new-password' })).status, 200);
+  assert.equal((await call('POST', '/api/auth/reset/confirm', { login: a.email, code, password: 'another-new-password' })).body.error.code, 'auth/invalid-action-code');
 });
 
-test('forgot PIN: guessing codes is slowed down', async () => {
+test('password recovery code guesses are rate limited', async () => {
   const a = await signUp();
   await call('POST', '/api/auth/reset', { login: a.email });
   let last;
-  for (let i = 0; i < 7; i++) last = await call('POST', '/api/auth/reset/confirm', { login: a.email, code: '000000', pin: '2580' });
+  for (let i = 0; i < 7; i++) last = await call('POST', '/api/auth/reset/confirm', { login: a.email, code: '000000', password: 'strong-new-password' });
   assert.equal(last.status, 429);
 });
 

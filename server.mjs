@@ -1,7 +1,7 @@
 // Runs the site: serves dist/ and the accounts API (/api/*). This is what `npm start` runs, and what Render runs.
 // Settings (environment variables), all optional; without MASTERAPI_URL and MASTERAPI_KEY the site is just the reader, with no sign-in:
-//   MASTERAPI_URL, MASTERAPI_KEY   your MasterAPI: stores accounts (email, username, name, PIN hash), saved places, settings, posts and plans,
-//                                  and emails the PIN reset codes
+//   MASTERAPI_URL, MASTERAPI_KEY   your MasterAPI: stores accounts (email, username, name, password hash), saved places, settings, posts and plans
+//   EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, EMAILJS_PUBLIC_KEY   send password-reset one-time codes (never passwords) through EmailJS
 //   ALLOWED_ORIGINS                other sites allowed to call the API, comma separated (e.g. https://kamogelomosiah-code.github.io)
 //   OPENROUTER_API_KEY             OpenRouter key for AI Explain (Responses API). This is the AI the app uses when it is set
 //   OPENROUTER_MODEL               optional OpenRouter model id; defaults to openai/gpt-4o-mini (see server/openrouter.mjs)
@@ -63,6 +63,18 @@ if (env.MASTERAPI_URL && env.MASTERAPI_KEY) {
     bibleText,
     admins: (env.ADMIN_EMAILS || '').split(',').map((s) => s.trim()).filter(Boolean),
     ...(ai ? { ai } : {}),
+    emailjs: {
+      serviceId: env.EMAILJS_SERVICE_ID ?? 'service_nby5o9g',
+      templateId: env.EMAILJS_TEMPLATE_ID ?? 'template_f5wk353',
+      publicKey: env.EMAILJS_PUBLIC_KEY ?? 'LGuvQ1lcyCwcl1xbZ',
+    },
+    ...(env.EMAILJS_DEV_LOG_CODES === '1' ? {
+      emailjsFetch: async (_url, options) => {
+        const { email, passcode } = JSON.parse(options.body).template_params;
+        console.log(`[local email] password reset code for ${email}: ${passcode}`);
+        return new Response('OK');
+      },
+    } : {}),
     allowedOrigins: (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
     trustProxy: Boolean(env.RENDER) || env.TRUST_PROXY === '1',
   });

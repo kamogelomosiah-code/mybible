@@ -1,11 +1,10 @@
-// Accounts: email, username, name and a PIN, saved in MasterAPI (see createMasterStore below). The PIN is never stored: only a salted
-// scrypt hash of it. Sessions are random tokens; only their SHA-256 is stored, so a copy of the database can't sign anyone in.
+// Accounts: email, username and name, saved in MasterAPI (see createMasterStore below). Passwords and legacy PINs are never stored:
+// only salted scrypt hashes are kept. Sessions are random tokens; only their SHA-256 is stored, so a database copy can't sign anyone in.
 //
-// Wrong PINs lock the account for a while (5 wrong in a row: 15 minutes, then 30, 60 … up to a day). The count lives in
+// Wrong credentials lock the account for a while (5 wrong in a row: 15 minutes, then 30, 60 … up to a day). The count lives in
 // the database, so restarting the server doesn't reset it. This matters because a PIN has few possible values.
 //
-// Forgetting a PIN: the person sees the hint they wrote at sign-up and can try again (wrong tries still count), or asks
-// for a 6-digit code by email and chooses a new PIN. The emailed code is sent and checked in api.mjs.
+// Password recovery uses a one-time email code and lets the person choose a new password. Email delivery and code checks are in api.mjs.
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 
@@ -80,11 +79,25 @@ async function hashPin(pin, salt = randomBytes(16)) {
   return `scrypt$${salt.toString('base64')}$${key.toString('base64')}`;
 }
 
+async function hashPassword(password, salt = randomBytes(16)) {
+  const key = await scrypt(String(password), salt, 32, { N: 16384, r: 8, p: 1 });
+  return `scrypt$${salt.toString('base64')}$${key.toString('base64')}`;
+}
+
 async function pinMatches(pin, stored) {
   const [, salt, key] = String(stored).split('$');
   if (!salt || !key) return false;
   const want = Buffer.from(key, 'base64');
   const got = await scrypt(String(pin), Buffer.from(salt, 'base64'), want.length, { N: 16384, r: 8, p: 1 });
+  return timingSafeEqual(got, want);
+}
+
+async function passwordMatches(password, stored) {
+  if (!stored) return false;
+  const [, salt, key] = String(stored).split('$');
+  if (!salt || !key) return false;
+  const want = Buffer.from(key, 'base64');
+  const got = await scrypt(String(password), Buffer.from(salt, 'base64'), want.length, { N: 16384, r: 8, p: 1 });
   return timingSafeEqual(got, want);
 }
 
@@ -95,6 +108,7 @@ const DUMMY_HASH = hashPin('0000');
  */
 export function createAccounts({ store, now = () => Date.now() }) {
   const view = (u) => ({ id: u.id, email: u.email, username: u.username, name: u.name || '' });
+  const passkeyChallenges = new Map();
 
   async function newSession(user) {
     const token = randomBytes(32).toString('base64url');
@@ -115,25 +129,35 @@ export function createAccounts({ store, now = () => Date.now() }) {
   }
 
   const lockedError = (ms) =>
-    new AccountError(429, 'auth/locked', `Too many wrong PINs. Try again in ${Math.ceil(ms / MINUTE)} minute${Math.ceil(ms / MINUTE) === 1 ? '' : 's'}`, { retryAfter: Math.ceil(ms / 1000) });
+    new AccountError(429, 'auth/locked', `Too many wrong passwords. Try again in ${Math.ceil(ms / MINUTE)} minute${Math.ceil(ms / MINUTE) === 1 ? '' : 's'}`, { retryAfter: Math.ceil(ms / 1000) });
 
   return {
-    async signUp({ email: rawEmail, username: rawUsername, name, pin, hint }) {
+    async signUp({ email: rawEmail, username: rawUsername = '', name, pin = '', hint = '', password = '' }) {
       const email = normalizeEmail(rawEmail);
       if (!validEmail(email)) throw new AccountError(400, 'auth/invalid-email', 'Enter a valid email address');
-      const badUser = usernameProblem(rawUsername);
-      if (badUser) throw new AccountError(400, 'auth/invalid-username', badUser);
-      const badPin = pinProblem(pin);
-      if (badPin) throw new AccountError(400, 'auth/weak-pin', badPin);
-      const badHint = hintProblem(hint, pin);
-      if (badHint) throw new AccountError(400, 'auth/bad-hint', badHint);
-      const username = normalizeUsername(rawUsername);
+      let username = normalizeUsername(rawUsername);
+      if (!username) username = `reader${randomBytes(5).toString('hex')}`;
+      else {
+        const badUsername = usernameProblem(username);
+        if (badUsername) throw new AccountError(400, 'auth/invalid-username', badUsername);
+      }
+      let passwordHash;
+      if (password) {
+        if (password.length < 8 || password.length > 128) throw new AccountError(400, 'auth/weak-password', 'Use between 8 and 128 password characters');
+        passwordHash = await hashPassword(password);
+      } else {
+        const badPin = pinProblem(pin);
+        if (badPin) throw new AccountError(400, 'auth/weak-pin', badPin);
+        const badHint = hintProblem(hint, pin);
+        if (badHint) throw new AccountError(400, 'auth/bad-hint', badHint);
+      }
       const user = {
         id: `u${randomBytes(12).toString('hex')}`,
         email,
         username,
         name: String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40),
-        pinHash: await hashPin(pin),
+        pinHash: password ? undefined : await hashPin(pin),
+        passwordHash,
         hint: String(hint ?? '').trim(),
         wrongPins: 0,
         locks: 0,
@@ -146,16 +170,21 @@ export function createAccounts({ store, now = () => Date.now() }) {
       return newSession(user);
     },
 
-    /** Email or username, and the PIN. Unknown accounts and wrong PINs get the same answer. */
-    async signIn(login, pin) {
+    /** Email and password (or a legacy PIN). Unknown accounts and wrong credentials get the same answer. */
+    async signIn(login, pin, password) {
       const user = await find(login);
       if (!user) {
         await pinMatches(String(pin ?? ''), await DUMMY_HASH); // same time as a real check
-        throw new AccountError(401, 'auth/invalid-credential', 'Wrong email, username or PIN');
+        throw new AccountError(401, 'auth/invalid-credential', 'Wrong email or password');
       }
       const locked = lockedFor(user);
       if (locked) throw lockedError(locked);
-      if (/^\d{1,12}$/.test(String(pin ?? '')) && (await pinMatches(pin, user.pinHash))) {
+      const credential = password !== undefined
+        ? user.passwordHash
+          ? await passwordMatches(password, user.passwordHash)
+          : (/^\d{1,12}$/.test(String(password)) && (await pinMatches(password, user.pinHash)))
+        : (/^\d{1,12}$/.test(String(pin ?? '')) && (await pinMatches(pin, user.pinHash)));
+      if (credential) {
         if (user.wrongPins || user.locks) await store.updateUser(user.id, { wrongPins: 0, locks: 0, lockedUntil: 0 });
         return newSession(user);
       }
@@ -166,7 +195,7 @@ export function createAccounts({ store, now = () => Date.now() }) {
         throw lockedError(ms);
       }
       await store.updateUser(user.id, { wrongPins: wrong });
-      throw new AccountError(401, 'auth/invalid-credential', 'Wrong email, username or PIN', { triesLeft: MAX_WRONG_PINS - wrong });
+      throw new AccountError(401, 'auth/invalid-credential', 'Wrong email or password', { triesLeft: MAX_WRONG_PINS - wrong });
     },
 
     /** The signed-in account for this token, or null. */
@@ -182,17 +211,23 @@ export function createAccounts({ store, now = () => Date.now() }) {
       if (typeof token === 'string') await store.removeSession(sha256(token));
     },
 
-    /** For "Forgot your PIN?": the hint the person wrote, and where a code would be emailed. Null when there is no such account. */
+    /** Internal lookup for password-reset delivery. The recovery API never returns legacy hints. */
     async recovery(login) {
       const user = await find(login);
       if (!user) return null;
-      return { email: user.email, maskedEmail: maskEmail(user.email), hint: user.hint || '', locked: lockedFor(user) > 0 };
+      return { email: user.email, maskedEmail: maskEmail(user.email), locked: lockedFor(user) > 0 };
     },
 
-    /** Sets a new PIN once the emailed code has been checked: unlocks the account, ends every other session, signs in. */
-    async resetPin(email, pin, hint) {
+    /** Sets a new password once the emailed code has been checked: unlocks the account, ends every other session, signs in. */
+    async resetPin(email, pin, hint, password = '') {
       const user = await store.findUser({ email: normalizeEmail(email) });
       if (!user) throw new AccountError(400, 'auth/invalid-action-code', 'That code is wrong or has expired');
+      if (password) {
+        if (password.length < 8 || password.length > 128) throw new AccountError(400, 'auth/weak-password', 'Use between 8 and 128 password characters');
+        await store.updateUser(user.id, { passwordHash: await hashPassword(password), pinHash: undefined, hint: '', wrongPins: 0, locks: 0, lockedUntil: 0 });
+        await store.removeSessions(user.id);
+        return newSession({ ...user });
+      }
       const badPin = pinProblem(pin);
       if (badPin) throw new AccountError(400, 'auth/weak-pin', badPin);
       const nextHint = hint === undefined ? '' : String(hint).trim();
@@ -203,6 +238,45 @@ export function createAccounts({ store, now = () => Date.now() }) {
       return newSession({ ...user, hint: nextHint });
     },
 
+    beginPasskeyChallenge(uid, purpose) {
+      const challenge = randomBytes(32).toString('base64url');
+      passkeyChallenges.set(`${purpose}:${uid}`, challenge);
+      return challenge;
+    },
+    consumePasskeyChallenge(uid, purpose, challenge) {
+      const key = `${purpose}:${uid}`;
+      if (passkeyChallenges.get(key) !== challenge) return false;
+      passkeyChallenges.delete(key);
+      return true;
+    },
+    beginPasskeySignInChallenge() {
+      const challenge = randomBytes(32).toString('base64url');
+      passkeyChallenges.set(`signin:${challenge}`, challenge);
+      return challenge;
+    },
+    consumePasskeySignInChallenge(challenge) {
+      if (passkeyChallenges.get(`signin:${challenge}`) !== challenge) return false;
+      passkeyChallenges.delete(`signin:${challenge}`);
+      return true;
+    },
+    async addPasskey(uid, credential) {
+      await store.addPasskey(uid, credential);
+    },
+    async getPasskey(id) {
+      return store.getPasskey(id);
+    },
+    async updatePasskeyCounter(id, counter) {
+      await store.updatePasskeyCounter(id, counter);
+    },
+    async findPasskeyUser(id) {
+      const credential = await store.getPasskey(id);
+      if (!credential?.uid) return null;
+      return store.findUser({ id: credential.uid });
+    },
+    async newSessionForUser(user) {
+      return newSession(user);
+    },
+
     async setName(id, name) {
       await store.updateUser(id, { name: String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40) });
     },
@@ -211,7 +285,7 @@ export function createAccounts({ store, now = () => Date.now() }) {
 
 /**
  * Users and sessions saved in MasterAPI's key/value store, through this server (which holds the key). Keys:
- *   bible-acct-<id>                     the account (email, username, name, PIN hash, hint, lock state)
+ *   bible-acct-<id>                     the account (email, username, name, password/PIN hash, legacy hint, lock state)
  *   bible-acct-email-<sha256 of email>  { id }  so sign-in by email finds the account
  *   bible-acct-user-<sha256 of username> { id } same for the username
  *   bible-sess-<sha256 of token>        { uid, expiresAt }
@@ -242,6 +316,7 @@ export function createMasterStore(master, { max = 5000 } = {}) {
   const nameKey = (username) => `bible-acct-user-${sha256(username)}`;
   const sessKey = (hash) => `bible-sess-${hash}`;
   const listKey = (id) => `bible-acct-sessions-${id}`;
+  const credentialKey = (id) => `bible-passkey-${sha256(id)}`;
   const deleted = (v) => !v || v.deleted;
 
   async function findUser(q) {
@@ -296,5 +371,17 @@ export function createMasterStore(master, { max = 5000 } = {}) {
         for (const h of (await get(listKey(uid)))?.hashes ?? []) await put(sessKey(h), { deleted: true });
         await put(listKey(uid), { hashes: [] });
       }),
+    addPasskey: (uid, credential) =>
+      oneAtATime(async () => {
+        await put(credentialKey(credential.id), { uid, ...credential });
+        const u = await get(userKey(uid));
+        if (!deleted(u)) await put(userKey(uid), { ...u, passkeyIds: [...new Set([...(u.passkeyIds ?? []), credential.id])] });
+      }),
+    getPasskey: async (id) => {
+      const c = await get(credentialKey(id));
+      return deleted(c) ? null : structuredClone(c);
+    },
+    updatePasskeyCounter: (id, counter) =>
+      oneAtATime(async () => put(credentialKey(id), { ...(await get(credentialKey(id))), counter })),
   };
 }

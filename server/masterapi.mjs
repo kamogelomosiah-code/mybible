@@ -1,4 +1,4 @@
-// MasterAPI: Duduzile's own backend. It stores saved data, posts and plans, and sends the email codes for PIN resets.
+// MasterAPI: Duduzile's own backend. It stores accounts, saved data, posts and plans.
 // (Accounts are kept in its key/value store too: see accounts.mjs.) The app key stays on this server; the browser never sees it.
 // Paths and bodies follow MasterAPI's own SDK:
 //   GET|PUT /kv/<key> {value}   GET|POST /data/<name>   POST /otp/send {to}   POST /otp/verify {to,code} -> {valid}

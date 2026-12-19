@@ -24,6 +24,7 @@ import { Reader } from './screens/Reader.tsx';
 import { SettingsScreen } from './screens/Settings.tsx';
 import { AccountProvider } from './state/account.tsx';
 import { applySiteIcon, defaultSiteIcon, useSiteIcon } from './lib/siteIcon.ts';
+import { BottomNav } from './components/BottomNav.tsx';
 
 export default function App() {
   const route = useRoute();
@@ -98,7 +99,7 @@ export default function App() {
         break;
       default:
         applySeo({
-          title: `${{ settings: 'Settings', signin: 'Sign in', signup: 'Create an account', reset: 'Forgot your PIN' }[route.name]} – ${APP_NAME}`,
+          title: `${{ settings: 'Settings', signin: 'Sign in', signup: 'Create an account', reset: 'Reset your password' }[route.name]} – ${APP_NAME}`,
           description: 'Keep your place, highlights and settings on every device. Reading never needs an account.',
           path: `${route.name}/`,
           noindex: true,
@@ -160,7 +161,7 @@ export default function App() {
       screen = <AdminScreen />;
       break;
     case 'ask':
-      screen = <AskBible />;
+      screen = <AskBible question={route.question} />;
       break;
     case 'myBooks':
       screen = <MyBooks />;
@@ -168,5 +169,13 @@ export default function App() {
     default:
       screen = <Home tab={(route.name === 'home' && route.tab) || 'read'} />;
   }
-  return <AccountProvider>{screen}</AccountProvider>;
+  const showBottomNav = route.name !== 'signin' && route.name !== 'signup' && route.name !== 'reset';
+  return (
+    <AccountProvider>
+      <div className={showBottomNav ? 'pb-[calc(68px+env(safe-area-inset-bottom))]' : ''}>
+        {screen}
+      </div>
+      {showBottomNav && <BottomNav />}
+    </AccountProvider>
+  );
 }

@@ -13,6 +13,10 @@ const env = {
   MASTERAPI_URL: 'http://localhost:4500',
   MASTERAPI_KEY: 'dev-key',
   PORT: '3001',
+  EMAILJS_DEV_LOG_CODES: '1',
+  EMAILJS_SERVICE_ID: 'local',
+  EMAILJS_TEMPLATE_ID: 'local',
+  EMAILJS_PUBLIC_KEY: 'local',
   // Sign up as admin@example.com to try reviewing plans.
   ADMIN_EMAILS: 'admin@example.com',
 };

@@ -1,5 +1,5 @@
-import { ArrowRight, Bookmark, BookOpen, Compass, LibraryBig, Quote, Settings as Gear, Share2, Sparkles, Users } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowRight, Bookmark, BookOpen, LibraryBig, Quote, Search, Settings as Gear, Share2, Sparkles } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
 import { BookGrid } from '../components/BookGrid.tsx';
 import { CommunityFeed } from '../components/Community.tsx';
 import { ActivePlanCard } from '../components/PlanParts.tsx';
@@ -16,7 +16,7 @@ import { usePlace } from '../lib/place.ts';
 import { usePrefs } from '../lib/prefs.ts';
 import { parseBookmark } from '../lib/bookmarkRef.ts';
 import { defaultSiteIcon, useSiteIcon } from '../lib/siteIcon.ts';
-import { link, readPath } from '../lib/router.ts';
+import { link, navigate, readPath } from '../lib/router.ts';
 
 /**
  * Home: greeting and verse of the day, then the Bible itself (translation and books). Tapping a book opens it.
@@ -30,6 +30,7 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
   const place = usePlace();
   const plan = activePlans(usePlans().items)[0];
   const [sharing, setSharing] = useState(false);
+  const [question, setQuestion] = useState('');
   const [now] = useState(() => new Date());
   const verse = pickForDay(VERSE_OF_DAY, now);
   const reference = `${refName(verse.book)} ${verse.chapter}:${verse.verse}`;
@@ -54,6 +55,38 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
       <div className="mx-auto max-w-6xl px-5 pb-[max(2.5rem,env(safe-area-inset-bottom))] lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-14 lg:px-10">
         <aside className="pt-6 lg:sticky lg:top-0 lg:self-start lg:pt-12">
           <h1 className="text-[1.9rem] font-semibold leading-tight tracking-tight sm:text-4xl">{greeting(now, prefs.name)}</h1>
+
+          <section className="mt-5 rounded-[24px] bg-card p-4 sm:p-5" aria-labelledby="ask-home-heading">
+            <h2 id="ask-home-heading" className="text-base font-semibold">Ask My Bible</h2>
+            <form
+              className="mt-3 flex gap-2"
+              onSubmit={(event: FormEvent) => {
+                event.preventDefault();
+                const text = question.trim();
+                if (text) navigate(`/ask?q=${encodeURIComponent(text)}`);
+              }}
+            >
+              <label className="relative min-w-0 flex-1">
+                <span className="sr-only">Ask a question about the Bible</span>
+                <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
+                <input
+                  type="search"
+                  value={question}
+                  onChange={(event) => setQuestion(event.target.value)}
+                  placeholder="What would you like to understand?"
+                  className="h-12 w-full rounded-full bg-page pl-11 pr-4 text-base outline-none ring-accent transition focus:ring-2"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={!question.trim()}
+                aria-label="Ask My Bible"
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent disabled:opacity-50"
+              >
+                <ArrowRight size={19} />
+              </button>
+            </form>
+          </section>
 
           <figure className="relative mt-5 overflow-hidden rounded-[32px] bg-gradient-to-br from-tonal via-card to-card p-7 shadow-sm ring-1 ring-line sm:p-9">
             <Quote aria-hidden size={92} strokeWidth={1.5} className="pointer-events-none absolute -right-2 -top-2 rotate-180 text-accent opacity-[0.13]" />
@@ -121,31 +154,6 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
         </aside>
 
         <main className="pt-8 lg:pt-12">
-          <nav aria-label="Home sections" className="mb-6 grid grid-cols-3 gap-1 rounded-[26px] bg-card p-1 sm:grid-cols-5 lg:max-w-2xl">
-            {(
-              [
-                ['read', link('/'), 'Read', BookOpen],
-                ['plans', link('/explore'), 'Explore', Compass],
-                ['community', link('/community'), 'Community', Users],
-                ['ask', link('/ask'), 'Ask Bible', Sparkles],
-                ['my-books', link('/my-books'), 'My Books', LibraryBig],
-              ] as const
-            ).map(([id, href, label, Icon]) => (
-              <a
-                key={id}
-                href={href}
-                aria-current={tab === id ? 'page' : undefined}
-                className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-[21px] px-1 text-[12px] font-medium transition-colors sm:min-h-12 sm:flex-row sm:gap-1.5 sm:text-[13px] ${
-                  ((id === 'read' && tab === 'read') || (id === 'plans' && tab === 'plans') || (id === 'community' && tab === 'community'))
-                    ? 'bg-tonal text-on-tonal shadow-sm'
-                    : 'text-subtle hover:bg-tonal/60'
-                }`}
-              >
-                <Icon size={17} className="shrink-0" />
-                <span className="whitespace-nowrap">{label}</span>
-              </a>
-            ))}
-          </nav>
           {tab === 'community' ? (
             <CommunityFeed />
           ) : tab === 'plans' ? (

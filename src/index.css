@@ -228,9 +228,12 @@ html {
   font-optical-sizing: auto;
   text-rendering: optimizeLegibility;
 }
-body { overflow-wrap: break-word; font-kerning: normal; }
+body { min-width: 320px; overflow-x: clip; overflow-wrap: break-word; font-kerning: normal; }
+#root { min-height: 100dvh; }
 img, svg, video, canvas, iframe { max-width: 100%; }
 img, video { height: auto; }
+main, section, article, form { min-width: 0; }
+button, input, select, textarea { max-width: 100%; }
 /* Poppins sits a little tall; keep long headings tight and readable. */
 h1, h2, h3 { text-wrap: balance; }
 p, li { text-wrap: pretty; }
@@ -265,11 +268,11 @@ p, li { text-wrap: pretty; }
 }
 /* 1920–2559px — full-HD and wider monitors */
 @media (min-width: 1920px) {
-  html { font-size: 118.75%; }
+  html { font-size: 112.5%; }
 }
 /* ≥2560px — QHD / 4K monitors and TVs */
 @media (min-width: 2560px) {
-  html { font-size: 150%; }
+  html { font-size: 125%; }
 }
 
 /* Phones turned sideways (short and wide): tighter vertical rhythm, and clear of the notch on both sides. */

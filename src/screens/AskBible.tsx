@@ -28,13 +28,13 @@ interface Turn {
 
 const field = 'w-full rounded-2xl border-2 border-line bg-page px-4 text-base outline-none focus:border-accent';
 
-export function AskBible() {
+export function AskBible({ question = '' }: { question?: string }) {
   const { translation, name } = usePrefs();
   const community = useCommunityAvailable();
   const me = useMe();
   const [book, setBook] = useState('');
   const [chapter, setChapter] = useState(1);
-  const [prompt, setPrompt] = useState('');
+  const [prompt, setPrompt] = useState(question);
   const [kind, setKind] = useState<'answer' | 'guide'>('answer');
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);

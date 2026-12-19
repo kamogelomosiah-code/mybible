@@ -14,7 +14,7 @@ export type Route =
   | { name: 'newGroup' }
   | { name: 'group'; id: string }
   | { name: 'admin' }
-  | { name: 'ask' }
+  | { name: 'ask'; question?: string }
   | { name: 'myBooks' }
   | { name: 'signin' }
   | { name: 'signup' }
@@ -55,7 +55,7 @@ export function parseRoute(hash: string): Route {
   }
   if (a === 'u' && b && /^[a-f0-9]{20}$/.test(b)) return { name: 'profile', id: b };
   if (a === 'admin') return { name: 'admin' };
-  if (a === 'ask') return { name: 'ask' };
+  if (a === 'ask') return { name: 'ask', question: new URLSearchParams(query).get('q') ?? undefined };
   if (a === 'my-books') return { name: 'myBooks' };
   if (a === 'signin') return { name: 'signin' };
   if (a === 'signup') return { name: 'signup' };

@@ -1,5 +1,5 @@
 import type { Profile } from '../lib/types.ts';
-import type { Cloud, CloudUser, Recovery } from './types.ts';
+import type { Cloud, CloudUser } from './types.ts';
 
 export const TOKEN_KEY = 'app.token';
 
@@ -100,21 +100,30 @@ export function createApiCloud(base: string, info: Info): Cloud {
     async signUp(input) {
       enter(await request('POST', '/api/auth/signup', input));
     },
-    async signIn(login, pin) {
-      enter(await request('POST', '/api/auth/signin', { login, pin }));
+    async signIn(login, password) {
+      enter(await request('POST', '/api/auth/signin', { login, password, pin: password }));
     },
     async signOut() {
       await request('POST', '/api/auth/signout', {}, true).catch(() => {}); // ends it on the server too, when online
       setSession(null, null);
     },
-    async recover(login) {
-      return request<Recovery>('POST', '/api/auth/recover', { login });
-    },
     async sendResetCode(login) {
       return (await request<{ email: string }>('POST', '/api/auth/reset', { login })).email;
     },
-    async confirmReset(login, code, pin, hint) {
-      enter(await request('POST', '/api/auth/reset/confirm', { login, code, pin, hint }));
+    async confirmReset(login, code, password) {
+      enter(await request('POST', '/api/auth/reset/confirm', { login, code, password }));
+    },
+    async passkeyRegisterOptions() {
+      return request<Record<string, unknown>>('POST', '/api/auth/passkey/register/options', {}, true);
+    },
+    async passkeyRegister(challenge, response) {
+      await request('POST', '/api/auth/passkey/register/verify', { challenge, response }, true);
+    },
+    async passkeySignInOptions() {
+      return request<Record<string, unknown>>('POST', '/api/auth/passkey/signin/options', {});
+    },
+    async passkeySignIn(challenge, response) {
+      enter(await request('POST', '/api/auth/passkey/signin/verify', { challenge, response }));
     },
     async loadProfile() {
       return (await request<{ profile: Profile }>('GET', '/api/profile', undefined, true)).profile;

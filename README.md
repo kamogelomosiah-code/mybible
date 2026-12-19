@@ -58,8 +58,9 @@ npm start            # serves dist/ on $PORT (what Render runs)
 
 ## Turning on real accounts
 
-Without settings the site is a plain reader. Accounts need the small server in `server.mjs`. People sign up with their name, a username, their email and a
-PIN. Your **MasterAPI** keeps the accounts (only a hash of the PIN), saved data, posts and plans, and emails the PIN reset codes. Follow
+Without settings the site is a plain reader. Accounts need the small server in `server.mjs`. People sign up with their name, email and password, then can
+add a device passkey. Password recovery sends a one-time code through EmailJS; passwords are never emailed or stored in plain text. Your **MasterAPI**
+keeps account hashes, saved data, posts and plans. Follow
 **[docs/ACCOUNTS-SETUP.md](docs/ACCOUNTS-SETUP.md)**.
 
 ## Hosting

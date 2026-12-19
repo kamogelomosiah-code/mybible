@@ -21,7 +21,7 @@ export function SecondaryButton({ className = '', ...props }: ButtonHTMLAttribut
 /** Top bar used on every screen except home: a back/home button on the left, the title in the middle. */
 export function TopBar({ left, title, right }: { left?: ReactNode; title: ReactNode; right?: ReactNode }) {
   return (
-    <header className="sticky top-0 z-20 bg-card/90 shadow-[0_1px_3px_rgb(0_0_0/0.08)] backdrop-blur" data-topbar>
+    <header className="sticky top-0 z-20 bg-card/90 pt-[env(safe-area-inset-top)] shadow-[0_1px_3px_rgb(0_0_0/0.08)] backdrop-blur" data-topbar>
       <div className="mx-auto grid h-14 max-w-6xl grid-cols-[4.5rem_1fr_4.5rem] items-center px-2 lg:h-16 lg:grid-cols-[1fr_auto_1fr] lg:px-6">
         <div className="flex justify-start">{left}</div>
         <div className="min-w-0 text-center">{title}</div>

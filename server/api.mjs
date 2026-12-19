@@ -1,13 +1,12 @@
-// The accounts and saved-place API. Accounts (email, username, name, hashed PIN) and saved data
+// The accounts and saved-place API. Accounts (email, username, name, password hash) and saved data
 // live in MasterAPI (server/accounts.mjs). This server holds the keys and is the only thing that talks to either.
 //   GET  /api/health                health and what is switched on
-//   POST /api/auth/signup           { name, username, email, pin, hint } -> { token, user }
-//   POST /api/auth/signin           { login (email or username), pin }  -> { token, user }   (5 wrong PINs lock the account a while)
+//   POST /api/auth/signup           { name, email, password }            -> { token, user }
+//   POST /api/auth/signin           { login (email), password }         -> { token, user }
 //   GET  /api/auth/me               (Bearer token)                      -> { user }
 //   POST /api/auth/signout          (Bearer token)                      -> { ok }
-//   POST /api/auth/recover          { login }                           -> { hint, email (masked) }   the hint written at sign-up
-//   POST /api/auth/reset            { login }                           -> { ok, email (masked) }     (MasterAPI emails a 6-digit code)
-//   POST /api/auth/reset/confirm    { login, code, pin, hint }          -> { token, user }
+//   POST /api/auth/reset            { login }                           -> { ok, email (masked) }     (EmailJS emails a 6-digit code)
+//   POST /api/auth/reset/confirm    { login, code, password }           -> { token, user }
 //   GET  /api/profile               (Bearer token)                      -> { profile }
 //   PUT  /api/profile               (Bearer token) { ...fields }        -> { profile }
 //   GET  /api/posts?page=1          community feed (anyone)              -> { posts, more }
@@ -39,7 +38,7 @@
 //   GET  /api/admin/plans           (admin) plans waiting for review, with their days -> { plans }
 //   POST /api/admin/plans/<id>      (admin) { decision: 'approve' | 'reject', reason } -> { plan }
 //   POST /api/ai/explain            { kind, reference, text, ... }      -> stream of { delta } … { done }  (OpenRouter or Gemini when their key is set)
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { AccountError } from './accounts.mjs';
 import { createGuides } from './guides.mjs';
 import { aiCheck, isVulgar, nameProblem, publicName } from './moderation.mjs';
@@ -47,6 +46,7 @@ import { createKvStore } from './kvstore.mjs';
 import { cleanDayTitles, cleanPlanDays, cleanPlanProgress, PLAN_ID_RE, PLAN_LIMITS, PLAN_PICTURES } from './plans.mjs';
 import { createPresence } from './presence.mjs';
 import { createLimiter } from './ratelimit.mjs';
+import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from '@simplewebauthn/server';
 
 const normalizeEmail = (e) => String(e ?? '').trim().toLowerCase();
 const validEmail = (e) => e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
@@ -257,6 +257,9 @@ export function createApi({
   aiModeration = true,
   /** Emails of the people who review shared plans and can remove anything (ADMIN_EMAILS). */
   admins = [],
+  emailjs = {},
+  emailjsFetch = fetch,
+  otpSecret = process.env.MASTERAPI_KEY || '',
   trustProxy = false,
   ipLimit = 40,
   aiLimit = 30,
@@ -268,10 +271,11 @@ export function createApi({
 
   const perIp = createLimiter(ipLimit, 15 * MINUTE, now);
   const signinPerLogin = createLimiter(20, 15 * MINUTE, now);
-  const recoverPerIp = createLimiter(30, 60 * MINUTE, now);
   const resetPerEmail = createLimiter(3, 60 * MINUTE, now);
   const resetPerIp = createLimiter(10, 60 * MINUTE, now);
   const codeTries = createLimiter(5, 15 * MINUTE, now);
+  const resetInFlight = new Set();
+  const emailjsReady = Boolean(emailjs.serviceId && emailjs.templateId && emailjs.publicKey && otpSecret);
   const aiPerIp = createLimiter(aiLimit, 60 * MINUTE, now);
   const dailyVerseFlights = new Map();
   const postsPerUser = createLimiter(10, 60 * MINUTE, now);
@@ -340,7 +344,7 @@ export function createApi({
   }
 
   const routes = {
-    'GET /api/health': async () => ({ ok: true, accounts: Boolean(accounts), email: Boolean(accounts), ai: true, community: true, plans: true, guides: true, presence: true, likes: true, social: true, reviews: true, groups: true }),
+    'GET /api/health': async () => ({ ok: true, accounts: Boolean(accounts), email: Boolean(accounts && emailjsReady), ai: true, community: true, plans: true, guides: true, presence: true, likes: true, social: true, reviews: true, groups: true }),
     'GET /api/site/icon': async () => ({ icon: await siteIcon() }),
     'POST /api/admin/site/icon': async (req, body) => ({ icon: await saveSiteIcon(req, body) }),
 
@@ -350,7 +354,14 @@ export function createApi({
       if (problem) throw new HttpError(400, 'share/bad-name', problem);
       const username = String(body.username ?? '');
       if (isVulgar(username) || containsProfanity(username.replace(/[._]/g, ' '))) throw new HttpError(400, 'auth/invalid-username', 'Please choose a kinder username');
-      const r = await needAccounts().signUp({ email: body.email, username, name, pin: body.pin, hint: clean(body.hint, 200) });
+      const r = await needAccounts().signUp({
+        email: body.email,
+        username,
+        name,
+        password: String(body.password ?? ''),
+        pin: String(body.pin ?? ''),
+        hint: clean(body.hint, 200),
+      });
       // The name also goes on the profile, so sharing and the community know it straight away.
       const uid = r.user.id;
       try {
@@ -364,9 +375,11 @@ export function createApi({
 
     'POST /api/auth/signin': async (req, body) => {
       const login = String(body.login ?? body.email ?? '').trim().toLowerCase().slice(0, 254);
-      if (!login) throw new HttpError(401, 'auth/invalid-credential', 'Wrong email, username or PIN');
+      if (!login) throw new HttpError(401, 'auth/invalid-credential', 'Wrong email or password');
       if (!signinPerLogin.hit(login)) throw new HttpError(429, 'auth/too-many-requests', 'Too many tries');
-      const r = await needAccounts().signIn(login, String(body.pin ?? ''));
+      const r = body.password
+        ? await needAccounts().signIn(login, '', String(body.password))
+        : await needAccounts().signIn(login, String(body.pin ?? ''));
       return { token: r.token, user: publicUser(r.user) };
     },
 
@@ -377,18 +390,122 @@ export function createApi({
       return { ok: true };
     },
 
-    'POST /api/auth/recover': async (req, body) => {
-      if (!recoverPerIp.hit(clientIp(req))) throw new HttpError(429, 'auth/too-many-requests', 'Too many tries');
-      const r = await needAccounts().recovery(body.login);
-      if (!r) throw new HttpError(404, 'auth/user-not-found', 'We couldn’t find an account with that email or username');
-      return { hint: r.hint, email: r.maskedEmail, locked: r.locked };
+    'POST /api/auth/passkey/register/options': async (req) => {
+      const user = await requireUser(req);
+      const origin = String(req.headers.origin || '').trim();
+      const rpID = origin ? new URL(origin).hostname : 'localhost';
+      const challenge = accounts.beginPasskeyChallenge(user.id, 'register');
+      const options = await generateRegistrationOptions({
+        rpName: 'Daily Bible',
+        rpID,
+        challenge,
+        userName: user.email,
+        userDisplayName: user.name || user.email,
+        userID: new TextEncoder().encode(user.id),
+        attestationType: 'none',
+        authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+      });
+      return { ...options, challenge };
+    },
+
+    'POST /api/auth/passkey/register/verify': async (req, body) => {
+      const user = await requireUser(req);
+      const origin = String(req.headers.origin || '').trim();
+      if (!origin) throw new HttpError(400, 'passkey/origin-required', 'Passkey setup needs a secure page');
+      const rpID = new URL(origin).hostname;
+      // The challenge is one-time and was issued by the options endpoint. Reuse it once for verification.
+      const challenge = String(body.challenge || '');
+      if (!accounts.consumePasskeyChallenge(user.id, 'register', challenge)) {
+        throw new HttpError(400, 'passkey/challenge', 'The passkey setup expired. Try again');
+      }
+      const verification = await verifyRegistrationResponse({
+        response: body.response,
+        expectedChallenge: String(body.challenge || challenge),
+        expectedOrigin: origin,
+        expectedRPID: rpID,
+        requireUserVerification: true,
+      });
+      if (!verification.verified || !verification.registrationInfo) throw new HttpError(400, 'passkey/invalid', 'Could not create that passkey');
+      const credential = verification.registrationInfo.credential;
+      await accounts.addPasskey(user.id, {
+        id: credential.id,
+        publicKey: Buffer.from(credential.publicKey).toString('base64url'),
+        counter: credential.counter,
+        transports: credential.transports,
+        backedUp: credential.backedUp,
+      });
+      return { ok: true };
+    },
+
+    'POST /api/auth/passkey/signin/options': async (req) => {
+      const challenge = accounts.beginPasskeySignInChallenge();
+      const origin = String(req.headers.origin || '').trim();
+      const rpID = origin ? new URL(origin).hostname : 'localhost';
+      const options = await generateAuthenticationOptions({ rpID, challenge, userVerification: 'required' });
+      return { ...options, challenge };
+    },
+
+    'POST /api/auth/passkey/signin/verify': async (req, body) => {
+      const origin = String(req.headers.origin || '').trim();
+      if (!origin) throw new HttpError(400, 'passkey/origin-required', 'Passkey sign-in needs a secure page');
+      const rpID = new URL(origin).hostname;
+      if (!accounts.consumePasskeySignInChallenge(String(body.challenge || ''))) {
+        throw new HttpError(400, 'passkey/challenge', 'The passkey sign-in expired. Try again');
+      }
+      const credential = await accounts.getPasskey(String(body.response?.id || ''));
+      if (!credential) throw new HttpError(401, 'passkey/not-found', 'This passkey isn’t connected to an account');
+      const verification = await verifyAuthenticationResponse({
+        response: body.response,
+        expectedChallenge: String(body.challenge),
+        expectedOrigin: origin,
+        expectedRPID: rpID,
+        requireUserVerification: true,
+        credential: {
+          id: credential.id,
+          publicKey: new Uint8Array(Buffer.from(credential.publicKey, 'base64url')),
+          counter: credential.counter,
+          transports: credential.transports,
+        },
+      });
+      if (!verification.verified) throw new HttpError(401, 'passkey/invalid', 'Passkey sign-in failed');
+      await accounts.updatePasskeyCounter(credential.id, verification.authenticationInfo.newCounter);
+      const user = await accounts.findPasskeyUser(credential.id);
+      if (!user) throw new HttpError(401, 'passkey/not-found', 'This passkey isn’t connected to an account');
+      const session = await accounts.newSessionForUser(user);
+      return { token: session.token, user: publicUser(session.user) };
     },
 
     'POST /api/auth/reset': async (req, body) => {
+      if (!emailjsReady) throw new HttpError(503, 'email/not-configured', 'Password reset email is not set up on this site');
+      if (!resetPerIp.hit(clientIp(req))) throw new HttpError(429, 'auth/too-many-requests', 'Too many tries');
       const r = await needAccounts().recovery(body.login);
-      if (!r) throw new HttpError(404, 'auth/user-not-found', 'We couldn’t find an account with that email or username');
-      if (!resetPerEmail.hit(r.email) || !resetPerIp.hit(clientIp(req))) throw new HttpError(429, 'auth/too-many-requests', 'Too many tries');
-      await master.otpSend(r.email);
+      if (!r) return { ok: true, email: '' };
+      if (!resetPerEmail.hit(r.email)) throw new HttpError(429, 'auth/too-many-requests', 'Too many tries');
+      const code = String(randomInt(100_000, 1_000_000));
+      const digest = createHmac('sha256', otpSecret).update(`${r.email}\0${code}`).digest('hex');
+      const key = `bible-reset-code-${sha256(r.email)}`;
+      await master.kvPut(key, { digest, expiresAt: now() + 10 * MINUTE });
+      let response;
+      try {
+        response = await emailjsFetch('https://api.emailjs.com/api/v1.0/email/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            service_id: emailjs.serviceId,
+            template_id: emailjs.templateId,
+            user_id: emailjs.publicKey,
+            template_params: { email: r.email, to_email: r.email, passcode: code },
+          }),
+          signal: AbortSignal.timeout(15_000),
+        });
+      } catch {
+        await master.kvPut(key, { digest: '', expiresAt: 0 });
+        throw new HttpError(502, 'email/send-failed', 'We couldn’t send the code. Try again later');
+      }
+      if (!response.ok) {
+        await master.kvPut(key, { digest: '', expiresAt: 0 });
+        throw new HttpError(502, 'email/send-failed', 'We couldn’t send the code. Try again later');
+      }
       return { ok: true, email: r.maskedEmail };
     },
 
@@ -396,12 +513,30 @@ export function createApi({
       const r = await needAccounts().recovery(body.login);
       if (!r) throw new HttpError(400, 'auth/invalid-action-code', 'That code is wrong or has expired');
       if (!codeTries.hit(r.email)) throw new HttpError(429, 'auth/too-many-requests', 'Too many tries');
-      if (!/^\d{4,8}$/.test(String(body.code ?? '')) || !(await master.otpVerify(r.email, String(body.code)))) {
-        throw new HttpError(400, 'auth/invalid-action-code', 'That code is wrong or has expired');
+      if (resetInFlight.has(r.email)) throw new HttpError(400, 'auth/invalid-action-code', 'That code is wrong or has expired');
+      resetInFlight.add(r.email);
+      try {
+        const key = `bible-reset-code-${sha256(r.email)}`;
+        const issued = await master.kvGet(key);
+        const code = String(body.code ?? '');
+        const actual = createHmac('sha256', otpSecret).update(`${r.email}\0${code}`).digest();
+        const expected = Buffer.from(String(issued?.digest || ''), 'hex');
+        if (
+          !/^\d{6}$/.test(code)
+          || !issued
+          || issued.expiresAt <= now()
+          || expected.length !== actual.length
+          || !timingSafeEqual(expected, actual)
+        ) {
+          throw new HttpError(400, 'auth/invalid-action-code', 'That code is wrong or has expired');
+        }
+        const next = await accounts.resetPin(r.email, '', '', String(body.password ?? ''));
+        await master.kvPut(key, { digest: '', expiresAt: 0 });
+        codeTries.reset(r.email);
+        return { token: next.token, user: publicUser(next.user) };
+      } finally {
+        resetInFlight.delete(r.email);
       }
-      const next = await accounts.resetPin(r.email, String(body.pin ?? ''), clean(body.hint, 200));
-      codeTries.reset(r.email);
-      return { token: next.token, user: publicUser(next.user) };
     },
 
     'GET /api/profile': async (req) => {

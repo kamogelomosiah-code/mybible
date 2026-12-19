@@ -55,7 +55,7 @@ export function VerseActions({ book, chapter, verses, reference, text, context, 
     <>
       {/* Hidden while a sheet is open, so it doesn't peek out from under it. */}
       <div
-        className={`fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${sharing || explaining || translate ? 'invisible' : ''}`}
+        className={`fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-40 px-3 pb-3 ${sharing || explaining || translate ? 'invisible' : ''}`}
         role="toolbar"
         aria-label="Verse actions"
       >

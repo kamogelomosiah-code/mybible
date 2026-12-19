@@ -2,9 +2,9 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { checkSignIn, checkSignUp, friendlyAuthError } from '../cloud/errors.ts';
 import { nameProblem, publicName } from '../lib/names.ts';
 import { link } from '../lib/router.ts';
-import { PinField } from './PinField.tsx';
 import { getPrefs, updatePrefs, usePrefs } from '../lib/prefs.ts';
 import { useAccount } from '../state/account.tsx';
+import { startRegistration, type PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser';
 
 const field = 'h-12 w-full rounded-2xl border-2 border-line bg-page px-4 text-base outline-none transition-colors focus:border-accent';
 const button =
@@ -22,7 +22,7 @@ interface Props {
 /**
  * The account step of sharing. Reading never needs an account; sharing does, with a real first and last name
  * (others see the first name and last initial). Signed in with a full name: just the button. Signed in without one:
- * a name field. Not signed in: a short sign-up (name, username, email, PIN, optional hint) right here, which shares as soon as
+ * a name field. Not signed in: a short sign-up (name, email, password) right here, which shares as soon as
  * the account is made.
  */
 export function ShareAs({ action, icon, busy, onShare }: Props) {
@@ -31,11 +31,9 @@ export function ShareAs({ action, icon, busy, onShare }: Props) {
   const [name, setName] = useState(prefs.name);
   const [editing, setEditing] = useState(false);
   const [mode, setMode] = useState<'signup' | 'signin'>('signup');
-  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [login, setLogin] = useState('');
-  const [pin, setPin] = useState('');
-  const [hint, setHint] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [working, setWorking] = useState(false);
 
@@ -82,16 +80,28 @@ export function ShareAs({ action, icon, busy, onShare }: Props) {
   const creating = mode === 'signup';
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const input = { name: typedName, username: username.trim(), email: email.trim(), pin, hint: hint.trim() };
-    const problem = creating ? checkSignUp(input) : checkSignIn(login, pin);
+    const input = { name: typedName, email: email.trim(), password };
+    const problem = creating ? checkSignUp(input) : checkSignIn(login, password);
     if (problem) return setError(problem);
     if (!account.cloud) return setError('Still connecting. Try again in a moment');
     setError('');
     setWorking(true);
     try {
-      await (creating ? account.cloud.signUp(input) : account.cloud.signIn(login.trim(), pin));
+      await (creating ? account.cloud.signUp(input) : account.cloud.signIn(login.trim(), password));
       // A new account takes the name typed here. (Signing in keeps the account's own settings.)
-      if (creating) updatePrefs({ name: typedName });
+      if (creating) {
+        updatePrefs({ name: typedName });
+        if (window.PublicKeyCredential) {
+          try {
+            const options = await account.cloud.passkeyRegisterOptions();
+            const challenge = String(options.challenge);
+            const response = await startRegistration({ optionsJSON: options as unknown as PublicKeyCredentialCreationOptionsJSON });
+            await account.cloud.passkeyRegister(challenge, response);
+          } catch {
+            setError('Account created. You can add a passkey later from Settings.');
+          }
+        }
+      }
       // Share straight away when we have a full name; otherwise the name field shows next.
       if (creating ? typedName : !nameProblem(getPrefs().name)) onShare(creating ? typedName : getPrefs().name);
     } catch (err) {
@@ -112,27 +122,15 @@ export function ShareAs({ action, icon, busy, onShare }: Props) {
         {creating ? (
           <>
             <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="name" placeholder="First and last name" aria-label="First and last name" className={field} />
-            <input
-              value={username}
-              onChange={(e) => setUsername(e.target.value.replace(/\s/g, '').toLowerCase())}
-              maxLength={20}
-              autoComplete="username"
-              autoCapitalize="none"
-              spellCheck={false}
-              placeholder="Username"
-              aria-label="Username"
-              className={field}
-            />
             <input type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" aria-label="Email" className={field} />
-            <PinField purpose="new" label="Choose a PIN (4 to 6 numbers)" value={pin} onChange={setPin} tone="page" />
-            <input value={hint} onChange={(e) => setHint(e.target.value)} maxLength={80} placeholder="PIN hint, only for you (optional)" aria-label="PIN hint (optional)" className={field} />
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} maxLength={128} autoComplete="new-password" placeholder="Password (8+ characters)" aria-label="Password" className={field} />
           </>
         ) : (
           <>
-            <input value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="Email or username" aria-label="Email or username" className={field} />
-            <PinField purpose="current" value={pin} onChange={setPin} tone="page" />
+            <input type="email" value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" placeholder="Email" aria-label="Email" className={field} />
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" placeholder="Password" aria-label="Password" className={field} />
             <a href={link(`/reset?email=${encodeURIComponent(login.trim())}`)} className="block text-sm font-medium text-accent underline-offset-2 hover:underline">
-              Forgot your PIN?
+              Forgot your password?
             </a>
           </>
         )}

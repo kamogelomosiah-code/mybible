@@ -476,7 +476,7 @@ function ChapterIntro({
           <GuideLoading>Preparing an overview of {name}…</GuideLoading>
         )}
       </div>
-      <div className="sticky bottom-0 z-10 -mx-6 mt-4 bg-gradient-to-t from-page from-60% to-transparent px-6 pb-[max(1rem,env(safe-area-inset-bottom))] pt-6">
+      <div className="sticky bottom-[calc(64px+env(safe-area-inset-bottom))] z-10 -mx-6 mt-4 bg-gradient-to-t from-page from-60% to-transparent px-6 pb-4 pt-6">
         <button
           onClick={onStart}
           className="mx-auto flex min-h-12 w-full max-w-sm items-center justify-center gap-2 rounded-full bg-accent px-6 text-base font-medium text-on-accent shadow-md transition hover:brightness-110 active:scale-[0.98]"

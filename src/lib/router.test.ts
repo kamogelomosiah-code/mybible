@@ -61,6 +61,7 @@ test('explore, communities, profiles and the review page have their own addresse
 });
 
 test('Ask Bible and My Books have their own pages', () => {
-  assert.deepEqual(parseRoute('/ask'), { name: 'ask' });
+  assert.deepEqual(parseRoute('/ask'), { name: 'ask', question: undefined });
+  assert.deepEqual(parseRoute('/ask?q=How+can+I+find+hope%3F'), { name: 'ask', question: 'How can I find hope?' });
   assert.deepEqual(parseRoute('/my-books'), { name: 'myBooks' });
 });
