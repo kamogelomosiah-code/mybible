@@ -11,6 +11,8 @@ import { ArticleScreen } from './screens/ArticleScreen.tsx';
 import { GroupScreen, GroupsScreen, NewGroupScreen } from './screens/Groups.tsx';
 import { Auth } from './screens/Auth.tsx';
 import { ProfileScreen } from './screens/ProfileScreen.tsx';
+import { AskBible } from './screens/AskBible.tsx';
+import { MyBooks } from './screens/MyBooks.tsx';
 import { ForgotPin } from './screens/ForgotPin.tsx';
 import { Books } from './screens/Books.tsx';
 import { Home } from './screens/Home.tsx';
@@ -21,10 +23,12 @@ import { PostScreen } from './screens/PostScreen.tsx';
 import { Reader } from './screens/Reader.tsx';
 import { SettingsScreen } from './screens/Settings.tsx';
 import { AccountProvider } from './state/account.tsx';
+import { applySiteIcon, defaultSiteIcon, useSiteIcon } from './lib/siteIcon.ts';
 
 export default function App() {
   const route = useRoute();
   const prefs = usePrefs();
+  const siteIcon = useSiteIcon();
 
   // Light/dark and text size apply to the whole page.
   useEffect(() => {
@@ -37,6 +41,8 @@ export default function App() {
     const page = getComputedStyle(root).getPropertyValue('--page').trim();
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', page);
   }, [prefs.theme, prefs.textSize, prefs.accent]);
+
+  useEffect(() => applySiteIcon(siteIcon.dataUrl || defaultSiteIcon()), [siteIcon.dataUrl]);
 
   // Title, description and canonical address for search engines and link previews (pre-built pages start with the same).
   const seoKey = JSON.stringify([route, prefs.translation]);
@@ -64,7 +70,13 @@ export default function App() {
       case 'group':
         break; // these screens set their own title once their content is loaded
       case 'admin':
-        applySeo({ title: `Review plans – ${APP_NAME}`, path: 'admin/', noindex: true });
+        applySeo({ title: `Admin – ${APP_NAME}`, path: 'admin/', noindex: true });
+        break;
+      case 'ask':
+        applySeo({ title: `Ask the Bible – ${APP_NAME}`, description: 'Ask a Bible question, create a reading guide, and save what you learn.', path: 'ask/', noindex: true });
+        break;
+      case 'myBooks':
+        applySeo({ title: `My Books – ${APP_NAME}`, description: 'Your saved Bible answers and reading guides.', path: 'my-books/', noindex: true });
         break;
       case 'newPlan':
         applySeo({ title: `New reading plan – ${APP_NAME}`, description: 'Make a Bible reading plan and share it.', path: 'plans/new/', noindex: true });
@@ -146,6 +158,12 @@ export default function App() {
       break;
     case 'admin':
       screen = <AdminScreen />;
+      break;
+    case 'ask':
+      screen = <AskBible />;
+      break;
+    case 'myBooks':
+      screen = <MyBooks />;
       break;
     default:
       screen = <Home tab={(route.name === 'home' && route.tab) || 'read'} />;

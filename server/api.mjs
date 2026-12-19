@@ -66,12 +66,19 @@ const AI_SYSTEM = [
   'If a passage is hard or troubling, say so honestly and kindly instead of smoothing it over. Where Christian traditions differ, say so in a few words.',
   'Stay faithful to the text and to mainstream Christian scholarship. Do not invent quotes, dates or facts; if you are not sure, say so. Do not preach or pressure.',
 ].join(' ');
+const READING_GUIDE_SYSTEM = [
+  'You are a thoughtful Bible reading companion. Create a practical five-day reading guide using real, relevant Bible passages.',
+  'For each day, give a short title, a passage reference, one sentence of focus, and one reflection question.',
+  'Use plain, warm language. Keep it concise, faithful to the Bible, and suitable for a new reader.',
+  'Never invent Bible references or claim certainty where Christian traditions differ.',
+].join(' ');
 const AI_KINDS = {
   meaning: 'What does this mean? Say it simply, in the flow of the chapter.',
   context: 'What background unlocks this: who wrote it, to whom, what is happening around it, and one custom or fact of the time that helps?',
   apply: 'How could someone live this out this week? One or two concrete, practical ideas.',
   words: 'Pick the one or two words here that matter most in the original Hebrew or Greek. Give each word (transliterated), its sense, and what it adds to the passage.',
   question: '',
+  guide: '',
   translate: '',
   minister: '',
   sermon: '',
@@ -110,7 +117,7 @@ export async function explainPrompt({ guides, body, kind, reference, translation
     parts.push(`Chapter overview: ${overview.summary}${overview.background ? ` ${overview.background}` : ''}${flow ? ` Parts: ${flow}.` : ''}${overview.together ? ` Big idea: ${overview.together}` : ''}`);
   }
   if (kind === 'question' && prevQ && prevA) parts.push(`The reader asked before: "${prevQ}"\nYou answered: "${prevA}"\nNow they follow up. Build on that answer; do not repeat it.`);
-  parts.push(kind === 'question' ? question : AI_KINDS[kind]);
+  parts.push(kind === 'question' || kind === 'guide' ? question : AI_KINDS[kind]);
   return parts.join('\n\n');
 }
 
@@ -334,6 +341,8 @@ export function createApi({
 
   const routes = {
     'GET /api/health': async () => ({ ok: true, accounts: Boolean(accounts), email: Boolean(accounts), ai: true, community: true, plans: true, guides: true, presence: true, likes: true, social: true, reviews: true, groups: true }),
+    'GET /api/site/icon': async () => ({ icon: await siteIcon() }),
+    'POST /api/admin/site/icon': async (req, body) => ({ icon: await saveSiteIcon(req, body) }),
 
     'POST /api/auth/signup': async (req, body) => {
       const name = clean(body.name, 40);
@@ -456,10 +465,10 @@ export function createApi({
     author: d.uid ? aidOf(d.uid) : '',
     ...(d.group ? { group: d.group } : {}),
     name: d.name || 'A reader',
-    book: d.book,
-    chapter: d.chapter,
+    book: d.book || '',
+    chapter: d.chapter || 0,
     verses: Array.isArray(d.verses) ? d.verses : [],
-    translation: d.translation,
+    translation: d.translation || '',
     text: d.text || '',
     note: d.note || '',
     ...(VERSE_STYLES.includes(d.style) ? { style: d.style } : {}),
@@ -729,7 +738,7 @@ export function createApi({
     const text = verses?.length ? clean(body.text, 2000) : '';
     const note = clean(body.note, group ? 2000 : 600);
     const style = VERSE_STYLES.includes(body.style) ? body.style : undefined;
-    if (group && !hasBook) {
+    if (!hasBook) {
       if (!note) throw new HttpError(400, 'post/invalid', 'Write something to post');
     } else {
       if (!book || !chapter || !verses || !translation || (verses.length && !text)) throw new HttpError(400, 'post/invalid', 'Choose a verse to share');
@@ -739,7 +748,7 @@ export function createApi({
     // Only the reader's own words are checked: the Bible text itself is shared as it is.
     await checkWords(note);
     if (!postsPerUser.hit(uid)) throw new HttpError(429, 'post/too-many', 'You’ve shared a lot this hour. Try again a little later');
-    const verse = group && !hasBook ? { verses: [] } : { book, chapter, verses, translation, text };
+    const verse = !hasBook ? { verses: [] } : { book, chapter, verses, translation, text };
     return { uid, name, ...verse, note, ...(style ? { style } : {}), ...(group ? { group } : {}), createdAt: now() };
   }
 
@@ -1114,6 +1123,38 @@ export function createApi({
     return user;
   }
 
+  const SITE_ICON_KEY = 'bible-site-icon';
+  async function siteIcon() {
+    const saved = await kv.get(SITE_ICON_KEY, () => ({}));
+    return {
+      dataUrl: typeof saved.dataUrl === 'string' ? saved.dataUrl : '',
+      updatedAt: Number.isFinite(saved.updatedAt) ? saved.updatedAt : 0,
+    };
+  }
+
+  async function saveSiteIcon(req, body) {
+    await requireAdmin(req);
+    if (typeof body.dataUrl !== 'string') throw new HttpError(400, 'site-icon/invalid', 'Choose an image or reset to the default icon');
+    const dataUrl = body.dataUrl;
+    if (dataUrl) {
+      const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl);
+      if (!match || dataUrl.length > 132_000) throw new HttpError(400, 'site-icon/invalid', 'Choose a PNG, JPEG or WebP image smaller than 96 KB');
+      const bytes = Buffer.from(match[2], 'base64');
+      const valid =
+        match[1] === 'png'
+          ? bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+          : match[1] === 'jpeg'
+            ? bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
+            : bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
+      if (!bytes.length || bytes.length > 96 * 1024 || !valid) {
+        throw new HttpError(400, 'site-icon/invalid', 'That image file is not a valid PNG, JPEG or WebP icon');
+      }
+    }
+    const value = { dataUrl, updatedAt: dataUrl ? now() : 0 };
+    await kv.update(SITE_ICON_KEY, () => ({}), () => value);
+    return value;
+  }
+
   async function pendingPlans(req) {
     const user = await requireAdmin(req);
     const index = await plansIndex();
@@ -1163,16 +1204,21 @@ export function createApi({
     const translation = typeof body.translation === 'string' ? body.translation.slice(0, 40) : '';
     const prompt = kind === 'translate'
       ? `Translate this ${body.plain ? 'Bible reflection' : 'Bible passage'} into ${targetLanguage}. Preserve its meaning, tone and paragraph breaks. Return only the translation, with no commentary${body.plain ? ' and no title' : ''}.\n\n${body.plain ? '' : `${reference}${translation ? ` (${translation})` : ''}:\n`}"${text}"`
+      : kind === 'guide'
+        ? `${reference}${translation ? ` (${translation})` : ''}:\n"${text}"\n\nCreate a practical five-day Bible reading guide about "${question}". For each day, give a real passage reference, a short focus, and one reflection question. Do not invent references.`
       : kind === 'minister' || kind === 'sermon'
         ? `${reference}${translation ? ` (${translation})` : ''}:\n"${text}"${targetLanguage && targetLanguage !== 'English' ? `\n\nWrite the whole answer in ${targetLanguage}.` : ''}`
         : await explainPrompt({ guides, body, kind, reference, translation, text, context, question });
-    const system = kind === 'translate'
-      ? 'Translate Bible passages and reflections faithfully into the requested language. Preserve meaning and tone. Return only the translation.'
-      : kind === 'minister'
-        ? MINISTER_SYSTEM
-        : kind === 'sermon'
-          ? SERMON_SYSTEM
-        : AI_SYSTEM;
+    const system =
+      kind === 'translate'
+        ? 'Translate Bible passages and reflections faithfully into the requested language. Preserve meaning and tone. Return only the translation.'
+        : kind === 'minister'
+          ? MINISTER_SYSTEM
+          : kind === 'sermon'
+            ? SERMON_SYSTEM
+            : kind === 'guide'
+              ? READING_GUIDE_SYSTEM
+              : AI_SYSTEM;
     const stream = await ai.stream({ prompt, system });
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', ...cors });
     const event = (o) => res.write(`data: ${JSON.stringify(o)}\n\n`);

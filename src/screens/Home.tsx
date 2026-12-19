@@ -1,4 +1,4 @@
-import { ArrowRight, Bookmark, BookOpen, Compass, Quote, Settings as Gear, Share2, Users } from 'lucide-react';
+import { ArrowRight, Bookmark, BookOpen, Compass, LibraryBig, Quote, Settings as Gear, Share2, Sparkles, Users } from 'lucide-react';
 import { useState } from 'react';
 import { BookGrid } from '../components/BookGrid.tsx';
 import { CommunityFeed } from '../components/Community.tsx';
@@ -15,6 +15,7 @@ import { usePlans } from '../lib/planProgress.ts';
 import { usePlace } from '../lib/place.ts';
 import { usePrefs } from '../lib/prefs.ts';
 import { parseBookmark } from '../lib/bookmarkRef.ts';
+import { defaultSiteIcon, useSiteIcon } from '../lib/siteIcon.ts';
 import { link, readPath } from '../lib/router.ts';
 
 /**
@@ -24,6 +25,7 @@ import { link, readPath } from '../lib/router.ts';
  */
 export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
   const prefs = usePrefs();
+  const siteIcon = useSiteIcon();
   const mark = parseBookmark(prefs.bookmark ?? '');
   const place = usePlace();
   const plan = activePlans(usePlans().items)[0];
@@ -36,10 +38,13 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
     <div className="min-h-dvh">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 pt-[max(0.75rem,env(safe-area-inset-top))] lg:px-10 lg:pt-6">
         <a href={link('/')} className="-ml-1 flex items-center gap-2.5 rounded-full py-1 pl-1 pr-3 text-[15px] font-semibold">
-          <img src={`${import.meta.env.BASE_URL}icons/icon.svg`} alt="" className="h-8 w-8 rounded-lg" />
+          <img src={siteIcon.dataUrl || defaultSiteIcon()} alt="" className="h-8 w-8 rounded-lg object-cover" />
           {APP_NAME}
         </a>
         <div className="-mr-2 flex items-center gap-1">
+          <a href={link('/my-books')} aria-label="My Books" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-tonal">
+            <LibraryBig size={20} />
+          </a>
           <a href={link('/settings')} aria-label="Settings" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-tonal">
             <Gear size={21} />
           </a>
@@ -116,20 +121,21 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
         </aside>
 
         <main className="pt-8 lg:pt-12">
-          <nav aria-label="Home sections" className="mb-6 grid grid-cols-3 gap-1 rounded-full bg-card p-1 lg:max-w-md">
+          <nav aria-label="Home sections" className="mb-6 grid grid-cols-4 gap-1 rounded-full bg-card p-1 lg:max-w-xl">
             {(
               [
                 ['read', link('/'), 'Read', BookOpen],
                 ['plans', link('/explore'), 'Explore', Compass],
                 ['community', link('/community'), 'Community', Users],
+                ['ask', link('/ask'), 'Ask Bible', Sparkles],
               ] as const
             ).map(([id, href, label, Icon]) => (
               <a
                 key={id}
                 href={href}
                 aria-current={tab === id ? 'page' : undefined}
-                className={`flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-full px-1 text-[13px] font-medium transition-colors min-[360px]:text-[14px] min-[400px]:text-[15px] sm:gap-2 ${
-                  tab === id ? 'bg-tonal text-on-tonal shadow-sm' : 'text-subtle hover:bg-tonal/60'
+                className={`flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-full px-1 text-[12px] font-medium transition-colors min-[360px]:text-[13px] min-[400px]:text-[14px] sm:gap-2 ${
+                  (id === 'ask' ? false : tab === id) ? 'bg-tonal text-on-tonal shadow-sm' : 'text-subtle hover:bg-tonal/60'
                 }`}
               >
                 <Icon size={17} className="hidden shrink-0 min-[400px]:block" />

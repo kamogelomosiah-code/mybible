@@ -187,7 +187,7 @@ const ProfileLink = ({ id, children, className = '' }: { id: string; children: R
   );
 
 export function referenceOf(post: Post): string {
-  if (!post.book) return '';
+  if (!post.book) return 'Bible reflection';
   const book = BOOK_BY_CODE[post.book];
   if (!book) return post.book;
   return post.verses?.length ? formatRef(refName(post.book), post.chapter, post.verses) : `${refName(post.book)} ${post.chapter}`;

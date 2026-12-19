@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { serverInfo } from '../cloud/api.ts';
 import { API_URL } from '../config.ts';
 
-export type ExplainKind = 'meaning' | 'context' | 'apply' | 'words' | 'question' | 'translate' | 'minister' | 'sermon';
+export type ExplainKind = 'meaning' | 'context' | 'apply' | 'words' | 'question' | 'translate' | 'minister' | 'sermon' | 'guide';
 
 export interface ExplainRequest {
   kind: ExplainKind;

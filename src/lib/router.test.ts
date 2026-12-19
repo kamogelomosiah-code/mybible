@@ -59,3 +59,8 @@ test('explore, communities, profiles and the review page have their own addresse
   assert.deepEqual(parseRoute('/u/nope'), { name: 'home' });
   assert.deepEqual(parseRoute('/admin'), { name: 'admin' });
 });
+
+test('Ask Bible and My Books have their own pages', () => {
+  assert.deepEqual(parseRoute('/ask'), { name: 'ask' });
+  assert.deepEqual(parseRoute('/my-books'), { name: 'myBooks' });
+});

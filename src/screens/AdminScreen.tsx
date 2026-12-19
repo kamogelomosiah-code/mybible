@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, ShieldCheck, X } from 'lucide-react';
+import { Activity, ArrowLeft, Check, ImagePlus, RotateCcw, ShieldCheck, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { daysText, PlanPicture } from '../components/PlanParts.tsx';
 import { IconLink, TopBar } from '../components/ui.tsx';
@@ -9,6 +9,8 @@ import { pendingGroups, type Group } from '../lib/community.ts';
 import { groupPath, link, profilePath } from '../lib/router.ts';
 import { timeAgo } from '../lib/time.ts';
 import { useAccount } from '../state/account.tsx';
+import { call } from '../lib/http.ts';
+import { defaultSiteIcon, resetSiteIcon, uploadSiteIcon, type SiteIconSettings } from '../lib/siteIcon.ts';
 
 /** The admin's review queue: plans readers shared, waiting to be approved before everyone can see them. */
 export function AdminScreen() {
@@ -96,11 +98,102 @@ export function AdminScreen() {
             author sees your note.
           </p>
         </div>
+        {me?.admin && <SiteIconManager />}
         {me?.admin && <ReviewQueues />}
         <h2 className="mb-3 mt-10 text-lg font-semibold">Plans</h2>
         {body}
       </main>
     </div>
+  );
+}
+
+function SiteIconManager() {
+  const [icon, setIcon] = useState<SiteIconSettings | null>(null);
+  const [imageStatus, setImageStatus] = useState<'loading' | 'active' | 'unavailable'>('loading');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    let live = true;
+    call<{ icon: SiteIconSettings }>('GET', '/api/site/icon').then(
+      ({ icon: settings }) => {
+        if (!live) return;
+        setIcon(settings);
+        setImageStatus('loading');
+      },
+      (reason: Error) => live && setError(reason.message),
+    );
+    return () => { live = false; };
+  }, []);
+
+  const choose = async (file?: File) => {
+    if (!file) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const saved = await uploadSiteIcon(file);
+      setIcon(saved);
+      setImageStatus('loading');
+      setNotice('Site icon updated. It is now active across the site.');
+    } catch (reason) {
+      setError((reason as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reset = async () => {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const saved = await resetSiteIcon();
+      setIcon(saved);
+      setImageStatus('loading');
+      setNotice('The original site icon has been restored.');
+    } catch (reason) {
+      setError((reason as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const activeIcon = icon?.dataUrl || defaultSiteIcon();
+  return (
+    <section className="mb-8 rounded-3xl bg-card p-5 sm:p-6">
+      <div className="flex items-start gap-3">
+        <ImagePlus size={23} className="mt-0.5 shrink-0 text-accent" />
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg font-semibold">Site icon</h2>
+          <p className="mt-1 text-sm leading-relaxed text-subtle">Upload a PNG, JPEG or WebP (up to 96 KB). The icon is saved on the site and used in the browser tab and site header.</p>
+        </div>
+      </div>
+      <div className="mt-5 flex items-center gap-4 rounded-2xl bg-page p-4">
+        <img src={activeIcon} alt="Current site icon preview" onLoad={() => setImageStatus('active')} onError={() => setImageStatus('unavailable')} className="h-16 w-16 rounded-2xl object-cover shadow-sm ring-1 ring-line" />
+        <div className="min-w-0">
+          <p className="flex items-center gap-2 text-sm font-medium">
+            <Activity size={16} className={imageStatus === 'active' ? 'text-[#39864b]' : 'text-muted'} />
+            {imageStatus === 'loading' ? 'Checking current icon…' : imageStatus === 'active' ? 'Icon is loading correctly' : 'Icon could not be loaded'}
+          </p>
+          <p className="mt-1 text-xs text-muted">{icon?.updatedAt ? `Last changed ${new Date(icon.updatedAt).toLocaleString()}` : 'Using the original site icon'}</p>
+        </div>
+      </div>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <label className={`inline-flex h-11 cursor-pointer items-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-on-accent ${busy ? 'pointer-events-none opacity-60' : ''}`}>
+          <ImagePlus size={17} /> {busy ? 'Saving…' : 'Choose icon'}
+          <input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={(event) => { void choose(event.target.files?.[0]); event.currentTarget.value = ''; }} className="sr-only" />
+        </label>
+        {icon?.dataUrl && (
+          <button onClick={() => void reset()} disabled={busy} className="inline-flex h-11 items-center gap-2 rounded-full bg-tonal px-4 text-sm font-medium text-on-tonal disabled:opacity-60">
+            <RotateCcw size={16} /> Restore original
+          </button>
+        )}
+      </div>
+      {error && <p role="alert" className="mt-3 text-sm font-medium text-[#b3261e] dark:text-[#f2b8b5]">{error}</p>}
+      {notice && <p role="status" className="mt-3 text-sm font-medium text-accent">{notice}</p>}
+    </section>
   );
 }
 

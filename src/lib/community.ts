@@ -87,11 +87,11 @@ export const postInGroup = (id: string, post: Partial<NewPost> & { note: string;
 export const closeGroup = (id: string) => call<{ ok: true }>('DELETE', `/api/groups/${encodeURIComponent(id)}`, undefined, true);
 
 export interface NewPost {
-  book: string;
-  chapter: number;
-  verses: number[];
-  translation: string;
-  text: string;
+  book?: string;
+  chapter?: number;
+  verses?: number[];
+  translation?: string;
+  text?: string;
   note: string;
   /** The sharer's name, as typed when they share (sharing needs one). */
   name: string;

@@ -75,6 +75,31 @@ test('health says accounts are on and whether PIN reset by email works', async (
   assert.deepEqual((await call('GET', '/api/health')).body, { ok: true, accounts: true, email: true, ai: true, community: true, plans: true, guides: true, presence: true, likes: true, social: true, reviews: true, groups: true });
 });
 
+test('site icon is public to view, restricted to admins to change, and validates uploaded image data', async () => {
+  assert.deepEqual((await call('GET', '/api/site/icon')).body.icon, { dataUrl: '', updatedAt: 0 });
+  assert.equal((await call('POST', '/api/admin/site/icon', { dataUrl: '' })).status, 401);
+  const reader = await signUp();
+  assert.equal((await call('POST', '/api/admin/site/icon', { dataUrl: '' }, { token: reader.token })).status, 403);
+  const dataUrl = 'data:image/png;base64,iVBORw0KGgo=';
+  const saved = await call('POST', '/api/admin/site/icon', { dataUrl }, { token: await adminToken() });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.icon.dataUrl, dataUrl);
+  assert.equal((await call('GET', '/api/site/icon')).body.icon.updatedAt, clock);
+  const invalid = await call('POST', '/api/admin/site/icon', { dataUrl: 'data:image/png;base64,SGVsbG8=' }, { token: await adminToken() });
+  assert.equal(invalid.status, 400);
+  const reset = await call('POST', '/api/admin/site/icon', { dataUrl: '' }, { token: await adminToken() });
+  assert.deepEqual(reset.body.icon, { dataUrl: '', updatedAt: 0 });
+});
+
+test('verified readers can share a text-only Bible reflection to the community', async () => {
+  const reader = await signUp();
+  const posted = await call('POST', '/api/posts', { note: 'A saved answer about hope in the Bible.', name: reader.name }, { token: reader.token });
+  assert.equal(posted.status, 200);
+  assert.equal(posted.body.post.note, 'A saved answer about hope in the Bible.');
+  assert.deepEqual(posted.body.post.verses, []);
+  assert.equal(posted.body.post.book, '');
+});
+
 test('sign up returns a session; the PIN is stored only as a salted hash', async () => {
   const a = await signUp('Nadine@Example.com', '582914', { username: 'Nadine_M', name: 'Nadine Mosia', hint: 'grandma’s house number twice' });
   assert.ok(a.token);
@@ -283,9 +308,11 @@ test('AI: answers the reader’s own question', async () => {
 
 test('AI: receives full chapter context, translates selected text, and caches the global daily choice', async () => {
   const prompts = [];
+  const systems = [];
   const ai = {
-    async stream({ prompt }) {
+    async stream({ prompt, system }) {
       prompts.push(prompt);
+      systems.push(system);
       return (async function* () {
         yield prompt.startsWith('Choose the most helpful verse') ? '1' : 'A clear explanation.';
       })();
@@ -323,6 +350,16 @@ test('AI: receives full chapter context, translates selected text, and caches th
     });
     assert.equal(translateRes.status, 200);
     assert.match(prompts[1], /Translate this Bible passage into French/);
+
+    const guideRes = await fetch(`${url}/api/ai/explain`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ kind: 'guide', reference: 'The Bible', text: 'A question about the Bible.', question: 'Create a five-day guide about hope.' }),
+    });
+    assert.equal(guideRes.status, 200);
+    assert.match(prompts[2], /Create a practical five-day Bible reading guide/);
+    assert.match(prompts[2], /Create a five-day guide about hope/);
+    assert.match(systems[2], /five-day reading guide/);
 
     const first = await fetch(`${url}/api/verse-of-day`);
     const second = await fetch(`${url}/api/verse-of-day`);
