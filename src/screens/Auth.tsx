@@ -154,7 +154,7 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
         <img src={`${import.meta.env.BASE_URL}icons/icon.svg`} alt="" className="mb-5 h-12 w-12 rounded-2xl" />
         <h1 className="text-2xl font-semibold">{creating ? 'Create your account' : 'Welcome back'}</h1>
         <p className="mt-2 text-subtle">
-          {creating ? `Share verses and plans, and keep your place in ${APP_NAME} on every device.` : 'Sign in with your email and password.'}
+          {creating ? `Share verses and plans, and keep your place in ${APP_NAME} on every device.` : 'Sign in with a passkey on this device, or use your email and password instead.'}
         </p>
       </div>
       {creating ? (
@@ -191,20 +191,20 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
         {error && <p className="font-medium text-[#b3261e] dark:text-[#f2b8b5]">{error}</p>}
       </div>
 
-      <PrimaryButton type="submit" disabled={busy || passkeyBusy} className="w-full">
-        {busy ? 'One moment…' : creating ? 'Create account' : 'Sign in'}
-      </PrimaryButton>
-
       {!creating && (
         <button
           type="button"
           disabled={passkeyBusy}
           onClick={() => void passkeySignIn()}
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-full border-2 border-line bg-page px-5 font-semibold text-ink disabled:opacity-50"
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-accent px-5 font-semibold text-on-accent shadow-sm disabled:opacity-50"
         >
           {passkeyBusy ? 'Waiting for passkey…' : 'Sign in with passkey'}
         </button>
       )}
+
+      <PrimaryButton type="submit" disabled={busy || passkeyBusy} className="w-full">
+        {busy ? 'One moment…' : creating ? 'Create account' : 'Continue with password'}
+      </PrimaryButton>
 
       <div className="flex flex-col items-center gap-3 text-sm">
         {!creating && (

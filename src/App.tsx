@@ -74,7 +74,7 @@ export default function App() {
         applySeo({ title: `Admin – ${APP_NAME}`, path: 'admin/', noindex: true });
         break;
       case 'ask':
-        applySeo({ title: `Ask the Bible – ${APP_NAME}`, description: 'Ask a Bible question, create a reading guide, and save what you learn.', path: 'ask/', noindex: true });
+        applySeo({ title: `Research – ${APP_NAME}`, description: 'Research Bible questions with answers grounded in Scripture and linked source verses.', path: 'ask/', noindex: true });
         break;
       case 'myBooks':
         applySeo({ title: `My Books – ${APP_NAME}`, description: 'Your saved Bible answers and reading guides.', path: 'my-books/', noindex: true });
