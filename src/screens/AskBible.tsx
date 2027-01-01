@@ -93,7 +93,12 @@ export function AskBible({ question = '' }: { question?: string }) {
         await verifySources(answer, translation);
         setTurns((list) => list.map((turn) => turn.id === id ? { ...turn, answer, loading: false } : turn));
       } catch (reason) {
-        setTurns((list) => list.map((turn) => turn.id === id ? { ...turn, loading: false, error: (reason as Error).message } : turn));
+        const detail = reason instanceof Error ? reason.message : 'Please try again in a moment.';
+        setTurns((list) => list.map((turn) => turn.id === id ? {
+          ...turn,
+          loading: false,
+          error: `I couldn’t respond to that just now. ${detail} Please try asking again.`,
+        } : turn));
       }
     } catch (reason) {
       const message = (reason as Error).message;
@@ -145,41 +150,34 @@ export function AskBible({ question = '' }: { question?: string }) {
         right={<IconLink href={link('/my-books')} label="My Books"><LibraryBig size={20} /></IconLink>}
       />
       <main className="mx-auto flex min-h-[calc(100dvh-8rem)] w-full max-w-3xl flex-col px-4 pb-4 sm:px-5">
-        <section className="flex-1 space-y-6 py-6" aria-label="Research conversation" aria-live="polite">
+        <section className="flex-1 divide-y divide-line py-2" aria-label="Research conversation" aria-live="polite">
           {turns.map((turn) => (
-            <article key={turn.id} className="space-y-3">
-              <div className="flex justify-end">
-                <div className="max-w-[88%] rounded-3xl rounded-br-md bg-tonal px-4 py-3 text-on-tonal">
-                  <p className="text-xs font-semibold uppercase tracking-widest opacity-75">You · {turn.reference}</p>
-                  <h2 className="mt-1 text-base font-semibold leading-snug">{turn.question}</h2>
-                </div>
+            <article key={turn.id} className="space-y-5 py-6 first:pt-4">
+              <div className="ml-auto max-w-[90%] text-right sm:max-w-[82%]">
+                <p className="mb-1 text-xs font-medium text-muted">You</p>
+                <h2 className="text-base font-medium leading-relaxed">{turn.question}</h2>
               </div>
-              <div className="flex items-start gap-2.5">
-                <span className="mt-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-tonal text-accent"><Sparkles size={16} aria-hidden /></span>
-                <div className="min-w-0 flex-1 rounded-3xl rounded-tl-md bg-card p-5 sm:p-6">
-                  <p className="text-xs font-semibold uppercase tracking-widest text-accent">Bible research</p>
-                  <div className="mt-3 leading-relaxed">
-                    {turn.answer ? <RichText text={turn.answer} /> : turn.loading ? <p className="animate-pulse text-subtle">Thinking through your question…</p> : null}
-                    {turn.error && <p role="alert" className="mt-3 text-sm font-medium text-[#b3261e] dark:text-[#f2b8b5]">{turn.error}</p>}
-                  </div>
-                  {!turn.loading && turn.answer && <ScriptureSources answer={turn.answer} translation={translation} />}
-                  {!turn.loading && turn.answer && (
-                    <>
-                      <div className="mt-5 flex flex-wrap gap-2">
-                        <button onClick={() => save(turn)} disabled={turn.saved} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-tonal px-4 text-sm font-medium text-on-tonal disabled:opacity-70">
-                          {turn.saved ? <Check size={16} /> : <BookmarkPlus size={16} />} {turn.saved ? 'Saved to My Books' : 'Save to My Books'}
+              <div className="min-w-0 max-w-[96%] leading-relaxed sm:max-w-[92%]">
+                <p className="mb-2 flex items-center gap-2 text-xs font-medium text-accent"><Sparkles size={15} aria-hidden /> Bible research · {turn.reference}</p>
+                {turn.answer ? <RichText text={turn.answer} /> : turn.loading ? <p className="animate-pulse text-subtle">Thinking through your question…</p> : null}
+                {turn.error && <p role="alert" className="mt-3 text-sm text-[#b3261e] dark:text-[#f2b8b5]">{turn.error}</p>}
+                {!turn.loading && turn.answer && <ScriptureSources answer={turn.answer} translation={translation} />}
+                {!turn.loading && turn.answer && (
+                  <>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <button onClick={() => save(turn)} disabled={turn.saved} className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-subtle hover:bg-tonal hover:text-on-tonal disabled:opacity-70">
+                        {turn.saved ? <Check size={16} /> : <BookmarkPlus size={16} />} {turn.saved ? 'Saved to My Books' : 'Save to My Books'}
+                      </button>
+                      {community && !turn.shared && (
+                        <button onClick={() => setSharing(sharing === turn.id ? '' : turn.id)} className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-subtle hover:bg-tonal hover:text-on-tonal">
+                          <Send size={16} /> Share with community
                         </button>
-                        {community && !turn.shared && (
-                          <button onClick={() => setSharing(sharing === turn.id ? '' : turn.id)} className="inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-medium text-accent hover:bg-tonal">
-                            <Send size={16} /> Share with community
-                          </button>
-                        )}
-                        {turn.shared && <span className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-accent"><Check size={16} /> Shared</span>}
-                      </div>
-                      {sharing === turn.id && community && <div className="mt-4 border-t border-line pt-4">{shareError && <p role="alert" className="mb-3 text-sm font-medium text-[#b3261e] dark:text-[#f2b8b5]">{shareError}</p>}{me && !canPost(me) ? <VerifyGate me={me} /> : <ShareAs action="Share answer" busy={sharingBusy} onShare={(readerName) => void share(turn, readerName)} />}</div>}
-                    </>
-                  )}
-                </div>
+                      )}
+                      {turn.shared && <span className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-accent"><Check size={16} /> Shared</span>}
+                    </div>
+                    {sharing === turn.id && community && <div className="mt-4 border-t border-line pt-4">{shareError && <p role="alert" className="mb-3 text-sm font-medium text-[#b3261e] dark:text-[#f2b8b5]">{shareError}</p>}{me && !canPost(me) ? <VerifyGate me={me} /> : <ShareAs action="Share answer" busy={sharingBusy} onShare={(readerName) => void share(turn, readerName)} />}</div>}
+                  </>
+                )}
               </div>
             </article>
           ))}
