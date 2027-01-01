@@ -14,6 +14,8 @@ OpenRouter or Gemini for AI · hosted on Render behind Cloudflare.
 | **Read** | Full chapters in 61 translations and 34 languages, highlights, and your place saved and synced |
 | **General library** | Browse published books by category, search, choose chapters, resume reading and save bookmarks |
 | **Book management** | Admin-only book catalog with drafts, publishing, featured books and editable chapters |
+| **Handy tools** | Reader and creator utilities available from the bottom navigation |
+| **Site administration** | Server-protected book and icon management plus anonymous page-view and API traffic summaries |
 | **Chapter overview** | A short AI overview before each chapter (what's happening and the big idea), with more folded away |
 | **Chapter summary** | A button at the end of every chapter: the AI summarises it and speaks its message to you |
 | **Explain and translate** | Select verses and ask what they mean, their background or how to live them out |
@@ -64,7 +66,7 @@ add a device passkey. Password recovery sends a single-use, expiring link throug
 keeps account hashes, saved data, posts and plans. Follow
 **[docs/ACCOUNTS-SETUP.md](docs/ACCOUNTS-SETUP.md)**.
 
-Set `ADMIN_EMAILS` on the server to comma-separated administrator email addresses. Create the first account with one of those addresses through the normal sign-up page; sign-up cannot grant a role. The `/admin` route and all book-management API operations check the server-side allowlist. The existing MasterAPI stores the general library and account reading progress. Admins can import TXT, EPUB and PDF files up to 25 MB; PDF extraction loads PDF.js from cdnjs, and scanned PDFs need OCR before import.
+Set `ADMIN_EMAILS` on the server to comma-separated administrator email addresses. Create the first account with one of those addresses through the normal sign-up page; sign-up cannot grant a role. The `/admin` route and all book-management and traffic-stat API operations check the server-side allowlist. The admin page includes a traffic dashboard (page views and API request/transfer counts, held in server memory until restart) and the existing editable book library and site icon controls. Admins can import TXT, EPUB and PDF files up to 25 MB; PDF extraction loads PDF.js from cdnjs, and scanned PDFs need OCR before import.
 
 ## Hosting
 
@@ -135,7 +137,7 @@ server.mjs, server/            site + accounts API (passes sign-in and saved dat
 
 ## AI and hosting
 
-AI explanations, selected-verse translations and the shared daily verse selection run through the server (`/api/ai/explain` and `/api/verse-of-day`); provider keys stay on the server. Configure `MASTERAPI_URL` and `MASTERAPI_KEY`, and optionally `OPENROUTER_API_KEY` or `GEMINI_API_KEY`, as described above. The static reader still works without the AI service and uses the bundled daily-verse fallback. AI-selected daily verses are stored in the shared MasterAPI key/value store so readers on that server see the same choice.
+AI explanations, selected-verse translations, the shared daily verse selection, and Explore's daily motivational story run through the server; provider keys stay on the server. Configure `MASTERAPI_URL` and `MASTERAPI_KEY`, and optionally `OPENROUTER_API_KEY` or `GEMINI_API_KEY`, as described above. OpenRouter is used when its key is configured; Gemini or MasterAPI AI are the fallbacks. The daily story is generated on first request each UTC day and stored in MasterAPI so everyone sees the same story. The static reader still works without the AI service and uses the bundled daily-verse fallback.
 
 The NET Bible is not included: the bundled catalog is restricted to public-domain or openly licensed texts. Add another translation only after confirming that its licence permits distributing the full text with this app.
 

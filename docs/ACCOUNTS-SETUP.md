@@ -26,7 +26,7 @@ Open the Render service → **Environment** → add these, then **Save** (Render
 | `EMAILJS_PUBLIC_KEY` | Your EmailJS public key. EmailJS IDs and public key are used server-side |
 | `SITE_URL` | The site origin used when building reset links, e.g. `https://mybible.space` |
 | `ALLOWED_ORIGINS` | Only if you also use GitHub Pages: `https://kamogelomosiah-code.github.io` |
-| `OPENROUTER_API_KEY` | Optional key for AI Explain; keep it secret |
+| `OPENROUTER_API_KEY` | Optional key for AI Explain and the daily Explore story; keep it secret |
 | `OPENROUTER_MODEL` | Optional model id, e.g. `openai/gpt-4o-mini` |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Optional Gemini setup; ignored when `OPENROUTER_API_KEY` is set |
 
@@ -40,6 +40,9 @@ Without `MASTERAPI_URL` and `MASTERAPI_KEY` the site is a plain reader. Password
 2. Deploy/restart the server, then create an account with that email through the ordinary sign-up form. Sign-up only accepts a name, email and password; it cannot assign admin roles.
 3. Sign in and open `/admin`. The server checks the signed-in email against `ADMIN_EMAILS` for every privileged action. A normal account receives HTTP 403 even if it opens the URL directly.
 4. Use **Book library** to import a TXT, EPUB or PDF book (up to 25 MB), review/edit its metadata and chapters, then save it as a draft or publish it. PDF import loads PDF.js from cdnjs; it needs an internet connection and selectable text (scanned PDFs need OCR first). Uploaded content is parsed in the browser and the cleaned chapters and cover are stored in MasterAPI.
+5. The admin dashboard shows aggregate page views and API request/transfer counts. It stores no visitor addresses and keeps metrics in memory only; counts reset when the server restarts.
+
+The daily Explore story is generated through the configured AI provider on its first request each UTC day, then saved in MasterAPI so all readers see the same story. OpenRouter is preferred when `OPENROUTER_API_KEY` is configured.
 
 Keep the deployment account and `ADMIN_EMAILS` restricted to trusted administrators. Removing an address from that server setting revokes its admin access on the next request.
 

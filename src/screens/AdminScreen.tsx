@@ -1,4 +1,4 @@
-import { Activity, ArrowLeft, Check, ImagePlus, RotateCcw, ShieldCheck, X } from 'lucide-react';
+import { Activity, ArrowLeft, Check, ImagePlus, RefreshCw, RotateCcw, ShieldCheck, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { daysText, PlanPicture } from '../components/PlanParts.tsx';
 import { IconLink, TopBar } from '../components/ui.tsx';
@@ -100,6 +100,7 @@ export function AdminScreen() {
             author sees your note.
           </p>
         </div>
+        {me?.admin && <TrafficDashboard />}
         {me?.admin && <SiteIconManager />}
         {me?.admin && <BookAdminManager />}
         {me?.admin && <ReviewQueues />}
@@ -108,6 +109,106 @@ export function AdminScreen() {
         {body}
       </main>
     </div>
+  );
+}
+
+interface TrafficDay {
+  date: string;
+  apiRequests: number;
+  pageViews: number;
+  incomingBytes: number;
+  outgoingBytes: number;
+  errors: number;
+  popularPages: { path: string; count: number }[];
+  endpoints: { path: string; count: number }[];
+}
+
+function formatBytes(value: number): string {
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function TrafficDashboard() {
+  const [days, setDays] = useState<TrafficDay[] | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const refresh = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const result = await call<{ days: TrafficDay[] }>('GET', '/api/admin/analytics');
+      setDays(result.days);
+    } catch (reason) {
+      setError((reason as Error).message || 'Traffic could not be loaded.');
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => { void refresh(); }, []);
+
+  const totals = (days ?? []).reduce((sum, day) => ({
+    apiRequests: sum.apiRequests + day.apiRequests,
+    pageViews: sum.pageViews + day.pageViews,
+    incomingBytes: sum.incomingBytes + day.incomingBytes,
+    outgoingBytes: sum.outgoingBytes + day.outgoingBytes,
+    errors: sum.errors + day.errors,
+  }), { apiRequests: 0, pageViews: 0, incomingBytes: 0, outgoingBytes: 0, errors: 0 });
+
+  return (
+    <section className="mb-8 rounded-3xl bg-card p-5 sm:p-6">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 text-lg font-semibold"><Activity size={19} className="text-accent" />Traffic overview</h2>
+          <p className="mt-1 text-sm text-subtle">Anonymous page views and API traffic, grouped by day. Counts are kept in memory and reset when the server restarts; no visitor addresses are stored.</p>
+        </div>
+        <button type="button" onClick={() => void refresh()} disabled={loading} aria-label="Refresh traffic" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-tonal text-on-tonal disabled:opacity-50">
+          <RefreshCw size={17} className={loading ? 'animate-spin' : ''} />
+        </button>
+      </div>
+      {error && <p role="alert" className="mt-3 text-sm text-[#b3261e] dark:text-[#f2b8b5]">{error}</p>}
+      {!days && !error ? (
+        <div className="mt-5 h-20 animate-pulse rounded-2xl bg-page" aria-label="Loading traffic" />
+      ) : days && (
+        <>
+          <dl className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-5">
+            {[
+              ['Page views', totals.pageViews],
+              ['API requests', totals.apiRequests],
+              ['Incoming', formatBytes(totals.incomingBytes)],
+              ['Outgoing', formatBytes(totals.outgoingBytes)],
+              ['API errors', totals.errors],
+            ].map(([label, value]) => (
+              <div key={label} className="rounded-2xl bg-page p-3">
+                <dt className="text-xs text-subtle">{label}</dt>
+                <dd className="mt-1 text-lg font-semibold">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="mt-5 grid gap-5 sm:grid-cols-2">
+            <div>
+              <h3 className="mb-2 text-sm font-semibold">Page views by day</h3>
+              <ul className="space-y-2">
+                {days.slice(-7).map((day) => {
+                  const max = Math.max(1, ...days.map((item) => item.pageViews));
+                  return <li key={day.date} className="grid grid-cols-[5.5rem_1fr_2rem] items-center gap-2 text-xs"><span className="text-subtle">{day.date.slice(5)}</span><span className="h-2 overflow-hidden rounded-full bg-page"><span className="block h-full rounded-full bg-accent" style={{ width: `${Math.max(day.pageViews ? 3 : 0, day.pageViews / max * 100)}%` }} /></span><span className="text-right tabular-nums">{day.pageViews}</span></li>;
+                })}
+              </ul>
+            </div>
+            <div>
+              <h3 className="mb-2 text-sm font-semibold">Popular pages</h3>
+              {days.at(-1)?.popularPages.length ? (
+                <ul className="space-y-1.5 text-sm">
+                  {days.at(-1)!.popularPages.map((page) => <li key={page.path} className="flex justify-between gap-3"><span className="truncate text-subtle">{page.path}</span><span className="tabular-nums">{page.count}</span></li>)}
+                </ul>
+              ) : <p className="text-sm text-subtle">No page views recorded yet.</p>}
+              <h3 className="mb-2 mt-4 text-sm font-semibold">API transfer</h3>
+              <p className="text-sm text-subtle">Today: {formatBytes(days.at(-1)?.incomingBytes ?? 0)} in · {formatBytes(days.at(-1)?.outgoingBytes ?? 0)} out</p>
+            </div>
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 

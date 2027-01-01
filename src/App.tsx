@@ -27,6 +27,8 @@ import { applySiteIcon, defaultSiteIcon, useSiteIcon } from './lib/siteIcon.ts';
 import { BottomNav } from './components/BottomNav.tsx';
 import { LibraryBrowse, LibraryReader, LibraryScreen } from './screens/Library.tsx';
 import { ToolsScreen } from './screens/Tools.tsx';
+import { pageViewPath } from './lib/analytics.ts';
+import { call } from './lib/http.ts';
 
 export default function App() {
   const route = useRoute();
@@ -85,7 +87,7 @@ export default function App() {
         applySeo({ title: `Research – ${APP_NAME}`, description: 'Research Bible questions with answers grounded in Scripture and linked source verses.', path: 'ask/', noindex: true });
         break;
       case 'myBooks':
-        applySeo({ title: `My Books – ${APP_NAME}`, description: 'Your saved Bible answers and reading guides.', path: 'my-books/', noindex: true });
+        applySeo({ title: `My Books – ${APP_NAME}`, description: 'Your saved Bible passages, bookmarks, answers and reading guides.', path: 'my-books/', noindex: true });
         break;
       case 'newPlan':
         applySeo({ title: `New reading plan – ${APP_NAME}`, description: 'Make a Bible reading plan and share it.', path: 'plans/new/', noindex: true });
@@ -119,6 +121,12 @@ export default function App() {
   useEffect(() => {
     if (route.name !== 'read') window.scrollTo({ top: 0, behavior: 'instant' });
   }, [route.name, route.name === 'books' ? route.book : route.name === 'plan' || route.name === 'post' || route.name === 'profile' || route.name === 'group' ? route.id : route.name === 'planDay' ? `${route.id}/${route.day}` : '']);
+
+  useEffect(() => {
+    void call('POST', '/api/analytics/pageview', { path: pageViewPath(route) }).catch(() => {
+      // Analytics is best-effort and must never interrupt reading.
+    });
+  }, [seoKey]);
 
   let screen;
   switch (route.name) {

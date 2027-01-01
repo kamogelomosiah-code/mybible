@@ -1,12 +1,12 @@
-/* Small browser-only tools. Mount with MyTools.mount('#tools', { hidden: [], featured: ['qr'] }). */
-(() => {
+/* Browser-only tools mounted by ToolsScreen. */
+export const mountTools = (() => {
   const LIB = {
     pdf: 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js',
     qr: 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js',
   };
   const MAX = 25 * 1024 * 1024;
   let cleanups = [];
-  let unmount = () => {};
+  let activeUnmount = () => {};
 
   const css = `
   .tl{color:var(--ink,#eee);font:inherit;padding:16px}
@@ -17,7 +17,11 @@
   .tl button{cursor:pointer;background:var(--tonal,#262a3d);margin:4px 4px 4px 0}
   .tl-grid button{background:var(--card,#1f1f1f);min-height:80px;margin:0}
   .tl output{display:block;white-space:pre-wrap;word-break:break-word;margin:12px 0}
-  .tl img,.tl canvas{max-width:100%}`;
+  .tl img,.tl canvas{max-width:100%}
+  .tl label{display:block}
+  .tl h2{font-family:inherit;margin:12px 0}
+  .tl [data-message]{color:var(--muted,#777);font-size:.875rem;margin:8px 0}
+  @media(max-width:420px){.tl{padding:8px}.tl-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.tl-grid button{min-height:72px;padding:10px;font-size:.9rem}}`;
 
   function el(tag, props = {}, ...kids) {
     const node = Object.assign(document.createElement(tag), props);
@@ -36,18 +40,36 @@
     const input = el('select', {}, ...options.map((value) => el('option', { value, textContent: value })));
     return [el('label', {}, label, input), input];
   };
-  const copy = (output) => btn('Copy', async () => {
-    try {
-      await navigator.clipboard.writeText(output.value);
-      output.dataset.message = 'Copied';
-    } catch {
-      output.dataset.message = 'Clipboard access is unavailable here.';
-    }
-  });
+  const copy = (output) => {
+    const button = btn('Copy', async () => {
+      try {
+        if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(output.value);
+        else {
+          if (output instanceof HTMLInputElement || output instanceof HTMLTextAreaElement) {
+            output.focus();
+            output.select();
+          } else {
+            const range = document.createRange();
+            range.selectNodeContents(output);
+            const selection = window.getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+          }
+          if (!document.execCommand('copy')) throw new Error('Clipboard access is unavailable here.');
+          window.getSelection()?.removeAllRanges();
+        }
+        button.textContent = 'Copied';
+      } catch {
+        button.textContent = 'Copy unavailable';
+      }
+      setTimeout(() => { button.textContent = 'Copy'; }, 2000);
+    });
+    return button;
+  };
   const save = (blob, name) => {
     const anchor = el('a', { href: URL.createObjectURL(blob), download: name });
     anchor.click();
-    setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);
+    setTimeout(() => URL.revokeObjectURL(anchor.href), 30_000);
   };
   const load = (src) => new Promise((resolve, reject) => {
     if (document.querySelector(`script[src="${src}"][data-ok]`)) return resolve();
@@ -90,12 +112,17 @@
         copy(text));
     }],
     ['speech', 'Text to speech', (box) => {
-      const [label, text] = field('Your text', { tag: 'textarea' });
+      const [label, text] = field('Your text', { tag: 'textarea' }), output = out();
       box.append(label, btn('Play', () => {
+        if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+          output.value = 'Text to speech is unavailable in this browser.';
+          return;
+        }
         speechSynthesis.cancel();
         speechSynthesis.speak(new SpeechSynthesisUtterance(text.value));
-      }), btn('Stop', () => speechSynthesis.cancel()));
-      cleanups.push(() => speechSynthesis.cancel());
+        output.value = 'Speaking.';
+      }), btn('Stop', () => { window.speechSynthesis?.cancel(); output.value = 'Stopped.'; }), output);
+      cleanups.push(() => window.speechSynthesis?.cancel());
     }],
     ['qr', 'QR code', (box) => {
       const [label, text] = field('Link or text'), picture = el('div'), output = out();
@@ -153,6 +180,10 @@
     ['age', 'Age calculator', (box) => {
       const [label, date] = field('Date of birth', { type: 'date' }), output = out();
       date.onchange = () => {
+        if (!date.value) {
+          output.value = 'Choose your date of birth.';
+          return;
+        }
         const [year, month, day] = date.value.split('-').map(Number), now = new Date();
         let age = now.getFullYear() - year;
         if (now.getMonth() + 1 < month || (now.getMonth() + 1 === month && now.getDate() < day)) age--;
@@ -181,8 +212,22 @@
     }],
     ['notes', 'Notes', (box) => {
       const [label, text] = field('Saved on this device', { tag: 'textarea' });
-      try { text.value = localStorage.getItem('tl-notes') || ''; } catch {}
-      text.oninput = () => { try { localStorage.setItem('tl-notes', text.value); } catch {} };
+      let canRemoveLegacy = false;
+      try {
+        const current = localStorage.getItem('notes');
+        const legacy = localStorage.getItem('tl-notes');
+        const saved = current === null ? (legacy || '') : legacy && !current.includes(legacy) ? `${current}\n\n${legacy}` : current;
+        text.value = saved;
+        canRemoveLegacy = !legacy || (current !== null && current.includes(legacy));
+        if (saved && saved !== current) {
+          try {
+            localStorage.setItem('notes', saved);
+            canRemoveLegacy = true;
+          } catch {}
+        }
+        if (legacy && canRemoveLegacy) localStorage.removeItem('tl-notes');
+      } catch {}
+      text.oninput = () => { try { localStorage.setItem('notes', text.value); } catch {} };
       box.append(label, copy(text));
     }],
     ['cite', 'Citation generator', (box) => {
@@ -198,7 +243,15 @@
       const [formatLabel, format] = select('Format', ['jpeg', 'png', 'webp']);
       const [qualityLabel, quality] = field('Quality (JPG and WebP)', { type: 'range', min: 0.2, max: 1, step: 0.05, value: 0.8 }), output = out();
       box.append(fileLabel, widthLabel, formatLabel, qualityLabel, btn('Convert and download', run(output, async () => {
-        const [source] = checkFiles(file), image = await createImageBitmap(source);
+        const [source] = checkFiles(file);
+        const image = typeof createImageBitmap === 'function'
+          ? await createImageBitmap(source)
+          : await new Promise((resolve, reject) => {
+              const image = new Image(), url = URL.createObjectURL(source);
+              image.onload = () => { URL.revokeObjectURL(url); resolve(image); };
+              image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not open this image.')); };
+              image.src = url;
+            });
         const scale = Math.min(1, (Number(width.value) || image.width) / image.width);
         const canvas = el('canvas', { width: Math.max(1, Math.round(image.width * scale)), height: Math.max(1, Math.round(image.height * scale)) });
         const context = canvas.getContext('2d');
@@ -207,6 +260,7 @@
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
         const blob = await new Promise((resolve) => canvas.toBlob(resolve, `image/${format.value}`, Number(quality.value)));
         if (!blob) throw new Error('Could not convert this image.');
+        image.close?.();
         save(blob, `image.${blob.type.split('/')[1]}`);
         return `${Math.round(source.size / 1024)} KB → ${Math.round(blob.size / 1024)} KB`;
       })), output);
@@ -254,16 +308,17 @@
     })), output);
   }
 
-  function mount(target, { hidden = [], featured = [] } = {}) {
-    unmount();
-    const root = document.querySelector(target);
-    if (!root) return;
+  async function mountTools(root, { hidden = [], featured = [] } = {}) {
+    activeUnmount();
+    if (!root) return () => {};
     root.className = 'tl';
+    const mountCleanups = [];
+    cleanups = mountCleanups;
     if (!document.getElementById('tl-css')) document.head.append(el('style', { id: 'tl-css', textContent: css }));
     const list = TOOLS.filter((tool) => !hidden.includes(tool[0])).sort((a, b) => Number(featured.includes(b[0])) - Number(featured.includes(a[0])));
     const show = () => {
-      cleanups.forEach((cleanup) => cleanup());
-      cleanups = [];
+      mountCleanups.forEach((cleanup) => cleanup());
+      mountCleanups.length = 0;
       const tool = list.find((item) => location.hash === `#tool-${item[0]}`);
       if (tool) {
         const box = el('section');
@@ -278,15 +333,21 @@
       root.replaceChildren(el('h2', { textContent: 'Popular tools' }), label, grid);
       draw();
     };
-    window.addEventListener('hashchange', show);
-    unmount = () => {
-      window.removeEventListener('hashchange', show);
-      cleanups.forEach((cleanup) => cleanup());
-      cleanups = [];
+    const onHashChange = () => show();
+    window.addEventListener('hashchange', onHashChange);
+    let mounted = true;
+    const cleanup = () => {
+      if (!mounted) return;
+      mounted = false;
+      window.removeEventListener('hashchange', onHashChange);
+      mountCleanups.forEach((clean) => clean());
+      mountCleanups.length = 0;
       if (root.isConnected) root.replaceChildren();
     };
+    activeUnmount = cleanup;
     show();
+    return cleanup;
   }
 
-  window.MyTools = { mount, unmount: () => unmount() };
+  return mountTools;
 })();

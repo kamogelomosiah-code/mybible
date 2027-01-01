@@ -153,6 +153,24 @@ test('book reading positions and saved discoveries are private to the signed-in 
   assert.equal((await call('PUT', '/api/me/saved', { items: [{ ...answer, answer: '<script>bad</script>text' }] }, { token: owner.token })).body.items[0].answer, 'text');
 });
 
+test('traffic stats count anonymous page views and API traffic, and are admin-only', async () => {
+  const reader = await signUp();
+  assert.equal((await call('GET', '/api/admin/analytics')).status, 401);
+  assert.equal((await call('GET', '/api/admin/analytics', null, { token: reader.token })).status, 403);
+  assert.equal((await call('POST', '/api/analytics/pageview', { path: '/library/b0123456789abcdef01234567/read/4' })).status, 204);
+  assert.equal((await call('POST', '/api/analytics/pageview', { path: '//external.example' })).status, 400);
+  const stats = await call('GET', '/api/admin/analytics', null, { token: await adminToken() });
+  assert.equal(stats.status, 200);
+  assert.equal(stats.body.trackedSinceRestart, true);
+  const today = stats.body.days.at(-1);
+  assert.equal(today.pageViews, 1);
+  assert.equal(today.popularPages[0].path, '/library/book/read');
+  assert.ok(today.apiRequests >= 4);
+  assert.ok(today.incomingBytes > 0);
+  assert.ok(today.outgoingBytes > 0);
+  assert.ok(today.endpoints.some((item) => item.path === '/api/analytics'));
+});
+
 test('verified readers can share a text-only Bible reflection to the community', async () => {
   const reader = await signUp();
   const posted = await call('POST', '/api/posts', { note: 'A saved answer about hope in the Bible.', name: reader.name }, { token: reader.token });
@@ -441,12 +459,18 @@ test('AI: answers the reader’s own question', async () => {
 test('AI: receives full chapter context, translates selected text, and caches the global daily choice', async () => {
   const prompts = [];
   const systems = [];
+  const storyJson = JSON.stringify({
+    title: 'Small Steps Forward',
+    story: 'When a path looked too long, Nia chose one manageable step. She rested, asked a friend for help, and kept going. By evening she had reached a place she once thought was far away. Progress did not come from doing everything at once, but from beginning again with patience.',
+    guide: ['Choose one small step you can take today.', 'Ask someone you trust for support.', 'Notice the progress you have already made.'],
+    reflection: 'What is one kind next step you can take today?',
+  });
   const ai = {
     async stream({ prompt, system }) {
       prompts.push(prompt);
       systems.push(system);
       return (async function* () {
-        yield prompt.startsWith('Choose the most helpful verse') ? '1' : 'A clear explanation.';
+        yield prompt.startsWith('Choose the most helpful verse') ? '1' : prompt.startsWith('Create today') ? storyJson : 'A clear explanation.';
       })();
     },
   };
@@ -498,6 +522,59 @@ test('AI: receives full chapter context, translates selected text, and caches th
     assert.deepEqual((await first.json()).verse, { book: 'JHN', chapter: 3, verse: 16, text: 'For God so loved the world.' });
     assert.deepEqual((await second.json()).verse, { book: 'JHN', chapter: 3, verse: 16, text: 'For God so loved the world.' });
     assert.equal(prompts.filter((prompt) => prompt.startsWith('Choose the most helpful verse')).length, 1);
+
+    const responses = await Promise.all([fetch(`${url}/api/explore/daily`), fetch(`${url}/api/explore/daily`)]);
+    const dailyJson = await responses[0].json();
+    assert.equal(responses[0].status, 200);
+    assert.equal(responses[1].status, 200);
+    assert.deepEqual(await responses[1].json(), dailyJson);
+    assert.deepEqual(dailyJson.story.guide, JSON.parse(storyJson).guide);
+    const dailyAgain = await fetch(`${url}/api/explore/daily`);
+    assert.deepEqual(await dailyAgain.json(), dailyJson);
+    assert.equal(prompts.filter((prompt) => prompt.startsWith('Create today')).length, 1);
+
+    const cachedApi = createApi({
+      master: createMasterApi({ url: `http://127.0.0.1:${kvServer.address().port}`, key: 'k' }),
+      ai: { async stream() { throw new Error('The persisted shared story should be reused'); } },
+      now: () => clock,
+      log: { warn() {}, error() {} },
+    });
+    const cachedServer = createServer((req, res) => cachedApi(req, res));
+    const cachedUrl = await listen(cachedServer);
+    try {
+      assert.deepEqual(await (await fetch(`${cachedUrl}/api/explore/daily`)).json(), dailyJson);
+    } finally {
+      await new Promise((resolve) => cachedServer.close(resolve));
+    }
+
+    const previousClock = clock;
+    clock += 86_400_000;
+    try {
+      const nextDay = await fetch(`${url}/api/explore/daily`);
+      assert.equal((await nextDay.json()).date, new Date(clock).toISOString().slice(0, 10));
+      assert.notEqual(dailyJson.date, new Date(clock).toISOString().slice(0, 10));
+      assert.equal(prompts.filter((prompt) => prompt.startsWith('Create today')).length, 2);
+    } finally {
+      clock = previousClock;
+    }
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('Explore daily story reports invalid AI output instead of caching an empty result', async () => {
+  const api = createApi({
+    master: createMasterApi({ url: `http://127.0.0.1:${kvServer.address().port}`, key: 'k' }),
+    ai: { async stream() { return (async function* () { yield 'not JSON'; })(); } },
+    now: () => clock + 365 * 86_400_000,
+    log: { warn() {}, error() {} },
+  });
+  const server = createServer((req, res) => api(req, res));
+  const url = await listen(server);
+  try {
+    const response = await call('GET', '/api/explore/daily');
+    assert.equal(response.status, 502);
+    assert.equal(response.body.error.code, 'explore/daily-invalid');
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
