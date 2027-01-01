@@ -1,14 +1,13 @@
-import { ArrowLeft, BookmarkPlus, BookOpen, BookOpenCheck, Check, LibraryBig, Send, Sparkles } from 'lucide-react';
+import { ArrowLeft, BookmarkPlus, Check, LibraryBig, Send, Sparkles } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { RichText } from '../components/RichText.tsx';
 import { ScriptureSources } from '../components/ScriptureSources.tsx';
 import { ShareAs } from '../components/ShareAs.tsx';
 import { canPost, VerifyGate } from '../components/VerifyGate.tsx';
 import { IconLink, TopBar } from '../components/ui.tsx';
-import { BOOKS, refName } from '../data/books.ts';
 import { TRANSLATION_BY_ID } from '../data/translations.ts';
 import { explain } from '../lib/ai.ts';
-import { getPassage, loadBook } from '../lib/bible.ts';
+import { getPassage } from '../lib/bible.ts';
 import { createPost, feedChanged, useCommunityAvailable } from '../lib/community.ts';
 import { saveAnswer } from '../lib/myBooks.ts';
 import { useMe } from '../lib/me.ts';
@@ -21,14 +20,11 @@ interface Turn {
   question: string;
   answer: string;
   reference: string;
-  kind: 'answer' | 'guide';
   loading: boolean;
   error: string;
   saved: boolean;
   shared: boolean;
 }
-
-const field = 'w-full rounded-2xl border-2 border-line bg-page px-4 text-base outline-none focus:border-accent';
 
 async function verifySources(answer: string, translation: string): Promise<void> {
   const references = extractScriptureReferences(answer);
@@ -52,11 +48,8 @@ export function AskBible({ question = '' }: { question?: string }) {
   const { translation } = usePrefs();
   const community = useCommunityAvailable();
   const me = useMe();
-  const [book, setBook] = useState('');
-  const [chapter, setChapter] = useState(1);
   const [prompt, setPrompt] = useState(question);
   const promptRef = useRef<HTMLTextAreaElement>(null);
-  const [kind, setKind] = useState<'answer' | 'guide'>('answer');
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
   const [sharing, setSharing] = useState('');
@@ -80,29 +73,18 @@ export function AskBible({ question = '' }: { question?: string }) {
     setError('');
     setPrompt('');
     const id = crypto.randomUUID();
-    let reference = 'The Bible';
-    let text = 'A question about the Bible as a whole.';
-    let context = '';
+    const reference = 'The Bible';
+    const text = 'A question about the Bible as a whole.';
     try {
-      if (book) {
-        const content = await loadBook(translation, book);
-        const verses = content[chapter - 1];
-        if (!verses) throw new Error(`${refName(book)} ${chapter} is not available in this translation.`);
-        reference = `${refName(book)} ${chapter}`;
-        text = verses.map((verse, i) => verse ? `${i + 1}: ${verse}` : '').filter(Boolean).join('\n');
-        context = text;
-      }
       const previous = turns.at(-1);
-      setTurns((list) => [...list, { id, question, answer: '', reference, kind, loading: true, error: '', saved: false, shared: false }]);
+      setTurns((list) => [...list, { id, question, answer: '', reference, loading: true, error: '', saved: false, shared: false }]);
       try {
         const answer = await explain(
           {
-            kind: kind === 'guide' ? 'guide' : 'question',
+            kind: 'question',
             reference,
             text,
-            ...(context ? { context } : {}),
             translation: TRANSLATION_BY_ID[translation]?.name ?? translation,
-            ...(book ? { book, chapter } : {}),
             question,
             ...(previous?.answer ? { previous: { question: previous.question, answer: previous.answer } } : {}),
           },
@@ -126,11 +108,11 @@ export function AskBible({ question = '' }: { question?: string }) {
     setLibraryError('');
     try {
       saveAnswer({
-        title: turn.kind === 'guide' ? `Reading guide: ${turn.question}` : turn.question,
+        title: turn.question,
         prompt: turn.question,
         answer: turn.answer,
         reference: turn.reference,
-        kind: turn.kind,
+        kind: 'answer',
       });
       setTurns((list) => list.map((item) => item.id === turn.id ? { ...item, saved: true } : item));
     } catch (reason) {
@@ -162,22 +144,13 @@ export function AskBible({ question = '' }: { question?: string }) {
         title={<span className="text-base font-semibold">Research</span>}
         right={<IconLink href={link('/my-books')} label="My Books"><LibraryBig size={20} /></IconLink>}
       />
-      <main className="mx-auto flex min-h-[calc(100dvh-8rem)] max-w-3xl flex-col px-4 pb-4 sm:px-5">
-        {turns.length === 0 && (
-          <section className="flex flex-1 flex-col items-center justify-center py-12 text-center">
-            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-tonal text-accent"><BookOpen size={26} /></span>
-            <h1 className="mt-5 max-w-xl font-serif text-3xl leading-tight sm:text-4xl">What would you like to explore in the Bible?</h1>
-            <p className="mt-3 max-w-lg leading-relaxed text-subtle">Ask a question and continue the conversation. Answers are grounded in Scripture, with source verses you can open and read.</p>
-          </section>
-        )}
-
-        {libraryError && <p role="alert" className="mt-4 text-center text-sm font-medium text-[#b3261e] dark:text-[#f2b8b5]">{libraryError}</p>}
-        <section className="mt-6 space-y-6" aria-label="Research conversation" aria-live="polite">
+      <main className="mx-auto flex min-h-[calc(100dvh-8rem)] w-full max-w-3xl flex-col px-4 pb-4 sm:px-5">
+        <section className="flex-1 space-y-6 py-6" aria-label="Research conversation" aria-live="polite">
           {turns.map((turn) => (
             <article key={turn.id} className="space-y-3">
               <div className="flex justify-end">
                 <div className="max-w-[88%] rounded-3xl rounded-br-md bg-tonal px-4 py-3 text-on-tonal">
-                  <p className="text-xs font-semibold uppercase tracking-widest opacity-75">{turn.kind === 'guide' ? 'Reading guide' : 'You'} · {turn.reference}</p>
+                  <p className="text-xs font-semibold uppercase tracking-widest opacity-75">You · {turn.reference}</p>
                   <h2 className="mt-1 text-base font-semibold leading-snug">{turn.question}</h2>
                 </div>
               </div>
@@ -212,39 +185,18 @@ export function AskBible({ question = '' }: { question?: string }) {
           ))}
         </section>
 
-        <form onSubmit={ask} className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 mt-6 space-y-2 border-t border-line bg-page/95 px-4 py-3 backdrop-blur sm:-mx-5 sm:px-5">
-          <div role="tablist" aria-label="What would you like to make?" className="flex gap-1">
-            {([
-              ['answer', 'Ask a question', BookOpenCheck],
-              ['guide', 'Reading guide', BookOpen],
-            ] as const).map(([id, label, Icon]) => (
-              <button key={id} type="button" role="tab" aria-selected={kind === id} onClick={() => setKind(id)} className={`flex min-h-9 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium ${kind === id ? 'bg-tonal text-on-tonal' : 'text-subtle'}`}>
-                <Icon size={15} /> {label}
-              </button>
-            ))}
-          </div>
-          <div className="flex items-end gap-2 rounded-3xl border border-line bg-card p-2">
+        {libraryError && <p role="alert" className="mb-3 text-center text-sm font-medium text-[#b3261e] dark:text-[#f2b8b5]">{libraryError}</p>}
+        <form onSubmit={ask} className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 mt-auto border-t border-line bg-page/95 px-4 py-3 backdrop-blur sm:-mx-5 sm:px-5">
+          <div className="flex items-end gap-2 rounded-3xl border border-line bg-card p-2 shadow-sm">
             <label className="min-w-0 flex-1">
-              <span className="sr-only">{kind === 'guide' ? 'What would you like to read about?' : 'Ask a question about the Bible'}</span>
-              <textarea ref={promptRef} value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={300} rows={1} placeholder={kind === 'guide' ? 'What would you like to read about?' : 'Ask about the Bible…'} className="max-h-36 min-h-11 w-full resize-none overflow-y-auto bg-transparent px-3 py-3 text-base leading-6 outline-none" />
+              <span className="sr-only">Ask a question about the Bible</span>
+              <textarea ref={promptRef} value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={300} rows={1} placeholder="Ask anything about the Bible…" className="max-h-36 min-h-11 w-full resize-none overflow-y-auto bg-transparent px-3 py-3 text-base leading-6 outline-none" />
             </label>
-            <button type="submit" disabled={!prompt.trim() || busy} aria-label={kind === 'guide' ? 'Make reading guide' : 'Send question'} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent disabled:opacity-50">
+            <button type="submit" disabled={!prompt.trim() || busy} aria-label="Send question" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent disabled:opacity-50">
               {busy ? <span className="animate-pulse text-xs">…</span> : <Send size={18} />}
             </button>
           </div>
-          <details className="group">
-            <summary className="w-fit cursor-pointer select-none px-2 py-1 text-xs font-medium text-accent">Focus on a passage (optional)</summary>
-            <div className="mt-2 grid grid-cols-[1fr_6rem] gap-2 rounded-2xl bg-card p-3">
-              <select value={book} onChange={(event) => setBook(event.target.value)} aria-label="Bible book" className={`${field} h-11`}>
-                <option value="">The whole Bible</option>
-                {BOOKS.map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}
-              </select>
-              <input type="number" min={1} max={150} value={chapter} onChange={(event) => setChapter(Math.max(1, Math.floor(Number(event.target.value)) || 1))} aria-label="Chapter" disabled={!book} className={`${field} h-11 disabled:opacity-50`} />
-              <p className="col-span-full text-xs text-muted">The selected chapter will be included as context for your question.</p>
-            </div>
-          </details>
-          {error && <p role="alert" className="text-sm font-medium text-[#b3261e] dark:text-[#f2b8b5]">{error}</p>}
-          <p className="px-2 text-xs text-muted">AI can make mistakes. Read the Bible passage for yourself too.</p>
+          {error && <p role="alert" className="mt-2 px-2 text-sm font-medium text-[#b3261e] dark:text-[#f2b8b5]">{error}</p>}
         </form>
       </main>
     </div>
