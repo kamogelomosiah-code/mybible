@@ -1,3 +1,5 @@
+import { BOOKS, refName } from '../data/books.ts';
+
 export interface SavedAnswer {
   id: string;
   title: string;
@@ -38,6 +40,16 @@ function write(items: SavedAnswer[]) {
 
 export function listSavedAnswers(): SavedAnswer[] {
   return read();
+}
+
+export function isBibleSavedAnswer(answer: SavedAnswer): boolean {
+  const reference = answer.reference.trim().toLocaleLowerCase();
+  if (reference === 'the bible') return true;
+  return BOOKS.some(({ code }) => {
+    const name = refName(code).toLocaleLowerCase();
+    const suffix = reference.startsWith(`${name} `) ? reference.slice(name.length + 1) : '';
+    return /^\d{1,3}(?::\d{1,3}(?:-\d{1,3})?)?$/.test(suffix);
+  });
 }
 
 export function adoptSavedAnswers(items: SavedAnswer[]): void {

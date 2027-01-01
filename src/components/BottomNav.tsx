@@ -1,4 +1,4 @@
-import { BookOpen, Compass, LibraryBig, Sparkles, Users } from 'lucide-react';
+import { BookOpen, Compass, LibraryBig, Sparkles, Users, Wrench } from 'lucide-react';
 import { link, useRoute } from '../lib/router.ts';
 
 export function BottomNav() {
@@ -14,6 +14,8 @@ export function BottomNav() {
         ? 'community'
         : route.name === 'plan' || route.name === 'planDay' || route.name === 'newPlan' || route.name === 'article' || route.name === 'admin'
           ? 'explore'
+            : route.name === 'tools'
+              ? 'tools'
           : route.name === 'ask'
             ? 'research'
             : route.name === 'library'
@@ -30,11 +32,12 @@ export function BottomNav() {
     ['research', link('/ask'), 'Research', Sparkles],
     ['library', link('/my-books'), 'My Books', LibraryBig],
     ['community', link('/community'), 'Community', Users],
+    ['tools', link('/tools'), 'Tools', Wrench],
   ] as const;
 
   return (
     <nav aria-label="Main navigation" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-tonal/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg">
-      <div className="mx-auto grid h-16 max-w-3xl grid-cols-5">
+      <div className="mx-auto grid h-16 max-w-4xl grid-cols-6">
         {items.map(([id, href, label, Icon]) => {
           const selected = active === id;
           return (

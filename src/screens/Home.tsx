@@ -1,4 +1,4 @@
-import { ArrowRight, Expand, LibraryBig, Minimize, Quote, Search, Settings as Gear, Share2 } from 'lucide-react';
+import { ArrowRight, Expand, LibraryBig, Minimize, Quote, Search, Settings as Gear, Share2, ShieldCheck } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { BookGrid } from '../components/BookGrid.tsx';
 import { LibraryBrowse } from './Library.tsx';
@@ -13,6 +13,8 @@ import { greeting, pickForDay, tidyVerse } from '../lib/daily.ts';
 import { usePrefs } from '../lib/prefs.ts';
 import { defaultSiteIcon, useSiteIcon } from '../lib/siteIcon.ts';
 import { link, navigate, readPath } from '../lib/router.ts';
+import { useAccount } from '../state/account.tsx';
+import { useMe } from '../lib/me.ts';
 
 function FullscreenButton() {
   const [fullscreen, setFullscreen] = useState(false);
@@ -57,6 +59,8 @@ function FullscreenButton() {
  */
 export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
   const prefs = usePrefs();
+  const account = useAccount();
+  const me = useMe();
   const siteIcon = useSiteIcon();
   const [sharing, setSharing] = useState(false);
   const [question, setQuestion] = useState('');
@@ -81,6 +85,11 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
         </a>
         <div className="-mr-2 flex items-center gap-1">
           <FullscreenButton />
+          {me?.admin && (
+            <a href={link('/admin')} aria-label="Admin dashboard" title="Admin dashboard" className="flex h-11 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-accent hover:bg-tonal">
+              <ShieldCheck size={19} /> Admin
+            </a>
+          )}
           <a href={link('/my-books')} aria-label="My Books" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-tonal">
             <LibraryBig size={20} />
           </a>
@@ -93,6 +102,17 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
       <div className="mx-auto max-w-6xl px-5 pb-[max(2.5rem,env(safe-area-inset-bottom))] lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-14 lg:px-10">
         <aside className="pt-6 lg:sticky lg:top-0 lg:self-start lg:pt-12">
           <h1 className="text-[1.9rem] font-semibold leading-tight tracking-tight sm:text-4xl">{greeting(now, prefs.name)}</h1>
+
+          {account.ready && account.available && !account.user && (
+            <section className="mt-4 rounded-3xl bg-card p-4" aria-label="Account">
+              <p className="font-semibold">Keep your reading in sync</p>
+              <p className="mt-1 text-sm text-subtle">Save your place and bookmarks across devices. You can keep reading without an account.</p>
+              <div className="mt-3 flex gap-2">
+                <a href={link('/signup')} className="inline-flex h-10 items-center justify-center rounded-full bg-accent px-4 text-sm font-semibold text-on-accent">Create account</a>
+                <a href={link('/signin')} className="inline-flex h-10 items-center justify-center rounded-full bg-tonal px-4 text-sm font-semibold text-on-tonal">Sign in</a>
+              </div>
+            </section>
+          )}
 
           <section className="mt-5 rounded-[24px] bg-card p-4 sm:p-5" aria-labelledby="ask-home-heading">
             <h2 id="ask-home-heading" className="text-base font-semibold">Ask My Bible</h2>

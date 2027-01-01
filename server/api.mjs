@@ -38,6 +38,7 @@
 //   GET  /api/admin/plans           (admin) plans waiting for review, with their days -> { plans }
 //   POST /api/admin/plans/<id>      (admin) { decision: 'approve' | 'reject', reason } -> { plan }
 //   POST /api/ai/explain            { kind, reference, text, ... }      -> stream of { delta } … { done }  (OpenRouter or Gemini when their key is set)
+//   GET  /api/explore/daily         the same AI-generated motivational story for everyone today
 import { createHash, randomBytes } from 'node:crypto';
 import { AccountError } from './accounts.mjs';
 import { createGuides } from './guides.mjs';
@@ -279,16 +280,19 @@ export function createApi({
   const resetPerEmail = createLimiter(3, 60 * MINUTE, now);
   const resetPerIp = createLimiter(10, 60 * MINUTE, now);
   const resetTokenTries = createLimiter(5, 15 * MINUTE, now);
+  const pageViewsPerIp = createLimiter(120, 60 * MINUTE, now);
   const resetInFlight = new Set();
   const emailjsReady = Boolean(emailjs.serviceId && emailjs.templateId && emailjs.publicKey && otpSecret);
   const aiPerIp = createLimiter(aiLimit, 60 * MINUTE, now);
   const dailyVerseFlights = new Map();
+  const dailyStoryFlights = new Map();
   const postsPerUser = createLimiter(10, 60 * MINUTE, now);
   const plansPerUser = createLimiter(10, 60 * MINUTE, now);
   const commentsPerUser = createLimiter(30, 60 * MINUTE, now);
   const reportsPerUser = createLimiter(5, 24 * 60 * MINUTE, now);
   const guidesPerIp = createLimiter(40, 60 * MINUTE, now);
   const presencePerIp = createLimiter(600, 60 * MINUTE, now);
+  const trafficByDay = new Map();
   const likesPerIp = createLimiter(120, 60 * MINUTE, now);
   const guides = createGuides({ ai, master, bibleText, now, log });
   const presence = createPresence({ now });
@@ -332,6 +336,37 @@ export function createApi({
   function send(res, status, body, headers = {}) {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
     res.end(JSON.stringify(body));
+  }
+
+  function currentTrafficDay() {
+    const today = new Date(now()).toISOString().slice(0, 10);
+    if (!trafficByDay.has(today)) trafficByDay.set(today, { apiRequests: 0, pageViews: 0, incomingBytes: 0, outgoingBytes: 0, errors: 0, pages: {}, endpoints: {} });
+    const cutoff = new Date(now() - 13 * 24 * 60 * MINUTE).toISOString().slice(0, 10);
+    for (const day of trafficByDay.keys()) if (day < cutoff) trafficByDay.delete(day);
+    return trafficByDay.get(today);
+  }
+
+  function trafficPath(raw) {
+    if (typeof raw !== 'string' || !/^\/[A-Za-z0-9/_-]{0,120}$/.test(raw) || raw.includes('//')) return '';
+    const parts = raw.split('/').filter(Boolean);
+    if (parts[0] === 'library') return parts.length > 1 ? `/library/${parts[2] === 'read' ? 'book/read' : 'book'}` : '/library';
+    if (parts[0] === 'read' && parts.length >= 2) return '/read/book';
+    if (parts[0] === 'u') return '/u';
+    if (parts[0] === 'community' && parts.length > 1) return '/community/post';
+    if (parts[0] === 'plans' && parts.length > 1) return '/plans/detail';
+    return `/${parts.slice(0, 2).join('/')}`;
+  }
+
+  function trafficSnapshot() {
+    const today = new Date(now());
+    const days = Array.from({ length: 14 }, (_, index) => {
+      const date = new Date(today.getTime() - (13 - index) * 24 * 60 * MINUTE);
+      const key = date.toISOString().slice(0, 10);
+      const saved = trafficByDay.get(key);
+      const top = (items = {}) => Object.entries(items).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([path, count]) => ({ path, count }));
+      return { date: key, apiRequests: saved?.apiRequests ?? 0, pageViews: saved?.pageViews ?? 0, incomingBytes: saved?.incomingBytes ?? 0, outgoingBytes: saved?.outgoingBytes ?? 0, errors: saved?.errors ?? 0, popularPages: top(saved?.pages), endpoints: top(saved?.endpoints) };
+    });
+    return { days, trackedSinceRestart: true };
   }
 
   async function readBody(req, maxBytes = MAX_BODY) {
@@ -1319,6 +1354,55 @@ export function createApi({
     return flight;
   }
 
+  async function exploreStoryOfDay() {
+    const date = new Date(now()).toISOString().slice(0, 10);
+    let flight = dailyStoryFlights.get(date);
+    if (!flight) {
+      flight = (async () => {
+        const key = 'bible-explore-story-of-day';
+        const saved = await master.kvGet(key);
+        if (saved?.date === date && saved.story) return saved.story;
+
+        let answer = '';
+        try {
+          const stream = await ai.stream({
+            system: [
+              'Write an original, short motivational micro-story and practical mini-guide for a Bible reading website.',
+              'Keep it warm, hopeful, grounded and suitable for all ages. Make the story fictional and clearly illustrative; do not present it as a true account.',
+              'Do not quote scripture, invent Bible references, or promise outcomes. Avoid religious pressure.',
+              'Return only valid JSON with title (string, at most 60 characters), story (string, 45–85 words), guide (array of exactly three brief practical steps), and reflection (one short question).',
+            ].join(' '),
+            prompt: `Create today's shared Explore story for ${date}. Make it fresh, useful, and concise. Return the required JSON only.`,
+          });
+          for await (const delta of stream) answer += delta;
+        } catch (error) {
+          log.warn?.('[explore] daily story generation failed', error);
+          throw new HttpError(502, 'explore/daily-unavailable', 'Today’s story is unavailable right now. Please try again.');
+        }
+
+        let parsed;
+        try {
+          parsed = JSON.parse(answer.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
+        } catch {
+          throw new HttpError(502, 'explore/daily-invalid', 'Today’s story could not be prepared. Please try again.');
+        }
+        const story = {
+          title: cleanBookText(parsed?.title, 60),
+          story: cleanBookText(parsed?.story, 700),
+          guide: Array.isArray(parsed?.guide) ? parsed.guide.slice(0, 3).map((step) => cleanBookText(step, 140)) : [],
+          reflection: cleanBookText(parsed?.reflection, 180),
+        };
+        if (!story.title || story.story.length < 40 || !Array.isArray(parsed?.guide) || parsed.guide.length !== 3 || story.guide.some((step) => !step) || !story.reflection) {
+          throw new HttpError(502, 'explore/daily-invalid', 'Today’s story could not be prepared. Please try again.');
+        }
+        await master.kvPut(key, { date, story });
+        return story;
+      })().finally(() => dailyStoryFlights.delete(date));
+      dailyStoryFlights.set(date, flight);
+    }
+    return flight;
+  }
+
   // Plans readers share wait for an admin to approve them before anyone else sees them. Who approved what is kept in one
   // record (bible-plans-index), newest first, because MasterAPI documents can't be changed once written.
   const PLANS = 'bible_plans';
@@ -1560,6 +1644,33 @@ export function createApi({
     const url = new URL(req.url || '/', 'http://x');
     if (!url.pathname.startsWith('/api/')) return false;
 
+    if (req.method !== 'OPTIONS') {
+      let outgoingBytes = 0;
+      const countChunk = (chunk) => {
+        if (chunk == null) return;
+        outgoingBytes += typeof chunk === 'string' ? Buffer.byteLength(chunk) : Buffer.byteLength(chunk);
+      };
+      const write = res.write;
+      const end = res.end;
+      res.write = function (...args) {
+        countChunk(args[0]);
+        return write.apply(this, args);
+      };
+      res.end = function (...args) {
+        countChunk(args[0]);
+        return end.apply(this, args);
+      };
+      res.once('finish', () => {
+        const day = currentTrafficDay();
+        day.apiRequests++;
+        day.incomingBytes += Math.max(0, Number(req.headers['content-length']) || 0);
+        day.outgoingBytes += outgoingBytes;
+        if (res.statusCode >= 400) day.errors++;
+        const path = trafficPath(url.pathname);
+        if (path) day.endpoints[path] = (day.endpoints[path] ?? 0) + 1;
+      });
+    }
+
     const origin = req.headers.origin;
     const cors = {};
     if (origin && corsOrigins.has(origin)) {
@@ -1575,6 +1686,20 @@ export function createApi({
     }
     const route = routes[`${req.method} ${url.pathname}`];
     try {
+    if (url.pathname === '/api/analytics/pageview' && req.method === 'POST') {
+      if (!pageViewsPerIp.hit(clientIp(req))) return send(res, 429, { error: { code: 'analytics/rate-limited', message: 'Too many page views' } }, cors), true;
+      const body = await readBody(req);
+      const path = trafficPath(body.path);
+      if (!path) throw new HttpError(400, 'analytics/invalid-page', 'Page address is invalid');
+      const day = currentTrafficDay();
+      day.pageViews++;
+      day.pages[path] = (day.pages[path] ?? 0) + 1;
+      return send(res, 204, {}, cors), true;
+    }
+    if (url.pathname === '/api/admin/analytics' && req.method === 'GET') {
+      await requireAdmin(req);
+      return send(res, 200, trafficSnapshot(), cors), true;
+    }
     if (url.pathname === '/api/library' && req.method === 'GET') {
       return send(res, 200, { books: await listLibraryBooks() }, cors), true;
     }
@@ -1661,6 +1786,9 @@ export function createApi({
       }
       if (req.method === 'GET' && url.pathname === '/api/verse-of-day') {
         return send(res, 200, { verse: await verseOfDay() }, cors), true;
+      }
+      if (req.method === 'GET' && url.pathname === '/api/explore/daily') {
+        return send(res, 200, { date: new Date(now()).toISOString().slice(0, 10), story: await exploreStoryOfDay() }, { ...cors, 'Cache-Control': 'public, max-age=3600' }), true;
       }
       const postId = /^\/api\/posts\/([A-Za-z0-9_-]{1,64})$/.exec(url.pathname);
       if (postId && req.method === 'DELETE') return send(res, 200, await deletePost(req, postId[1]), cors), true;

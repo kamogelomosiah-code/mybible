@@ -15,6 +15,8 @@ import { link, planPath } from '../lib/router.ts';
 import { useAccount } from '../state/account.tsx';
 import { ActivePlanCard, daysText, PlanPicture, PlanTile } from './PlanParts.tsx';
 import { LibraryBrowse } from '../screens/Library.tsx';
+import { DailyStorySection } from './DailyStorySection.tsx';
+import { ScrollGuideSection } from './ScrollGuideSection.tsx';
 
 /** The Plans tab on the home page: plans in progress, starter plans by theme, and plans readers made (once approved). */
 export function PlansTab() {
@@ -64,6 +66,7 @@ export function PlansTab() {
   return (
     <div className="space-y-10">
       <LibraryBrowse />
+      <DailyStorySection />
       <a href={link('/tools')} className="flex items-center gap-3 rounded-3xl bg-card p-5 transition hover:bg-tonal">
         <span className="flex h-11 w-11 items-center justify-center rounded-full bg-tonal text-accent"><Wrench size={20} /></span>
         <span className="min-w-0 flex-1"><span className="block font-semibold">Handy tools</span><span className="block text-sm text-subtle">Word counter, QR codes, PDF tools, and more</span></span>
@@ -152,6 +155,8 @@ export function PlansTab() {
       <SeasonsSection />
 
       <SermonsSection />
+
+      <ScrollGuideSection />
 
       <section>
         <h2 className="mb-1 text-xl font-semibold">Read and reflect</h2>
