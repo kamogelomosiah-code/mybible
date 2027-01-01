@@ -1,4 +1,4 @@
-import { ArrowRight, Clock, PenLine, Plus, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Clock, PenLine, Plus, ShieldCheck, Wrench } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { ARTICLES } from '../data/explore.ts';
 import { BOOKS } from '../data/books.ts';
@@ -14,6 +14,7 @@ import { usePlans } from '../lib/planProgress.ts';
 import { link, planPath } from '../lib/router.ts';
 import { useAccount } from '../state/account.tsx';
 import { ActivePlanCard, daysText, PlanPicture, PlanTile } from './PlanParts.tsx';
+import { LibraryBrowse } from '../screens/Library.tsx';
 
 /** The Plans tab on the home page: plans in progress, starter plans by theme, and plans readers made (once approved). */
 export function PlansTab() {
@@ -62,6 +63,12 @@ export function PlansTab() {
 
   return (
     <div className="space-y-10">
+      <LibraryBrowse />
+      <a href={link('/tools')} className="flex items-center gap-3 rounded-3xl bg-card p-5 transition hover:bg-tonal">
+        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-tonal text-accent"><Wrench size={20} /></span>
+        <span className="min-w-0 flex-1"><span className="block font-semibold">Handy tools</span><span className="block text-sm text-subtle">Word counter, QR codes, PDF tools, and more</span></span>
+        <ArrowRight size={18} className="text-muted" />
+      </a>
       <section>
         <h2 className="mb-1 text-xl font-semibold">Books of the Bible</h2>
         <p className="mb-4 text-sm text-subtle">A quick introduction to every book. Choose one to start reading.</p>

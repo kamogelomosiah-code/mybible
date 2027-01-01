@@ -47,6 +47,14 @@ export interface Comment {
   canRemove: boolean;
 }
 
+export interface PostReport {
+  id: string;
+  reason: 'spam' | 'harassment' | 'inappropriate' | 'other';
+  details: string;
+  createdAt: number;
+  post: Post;
+}
+
 export interface Profile {
   id: string;
   name: string;
@@ -104,6 +112,11 @@ export const getPost = (id: string) => call<{ post: Post }>('GET', `/api/posts/$
 export const createPost = (post: NewPost) => call<{ post: Post }>('POST', '/api/posts', post, true).then((r) => r.post);
 export const likePost = (id: string, liked: boolean) => call<{ likes: number; liked: boolean }>('POST', `/api/posts/${encodeURIComponent(id)}/like`, { liked }, true);
 export const deletePost = (id: string) => call<{ ok: true }>('DELETE', `/api/posts/${encodeURIComponent(id)}`);
+export const reportPost = (id: string, reason: PostReport['reason'], details = '') =>
+  call<{ reported: true }>('POST', `/api/posts/${encodeURIComponent(id)}/report`, { reason, details }, true);
+export const listPostReports = () => call<{ reports: PostReport[] }>('GET', '/api/admin/reports', undefined, true).then((r) => r.reports);
+export const resolvePostReport = (id: string, action: 'dismiss' | 'delete') =>
+  call<{ ok: true }>('POST', `/api/admin/reports/${encodeURIComponent(id)}`, { action }, true);
 export const savePost = (id: string, saved: boolean) => call<{ saved: boolean }>('POST', `/api/posts/${encodeURIComponent(id)}/save`, { saved }, true);
 export const listComments = (id: string) => call<{ comments: Comment[] }>('GET', `/api/posts/${encodeURIComponent(id)}/comments`, undefined, true).then((r) => r.comments);
 export const addComment = (id: string, text: string, name: string) =>

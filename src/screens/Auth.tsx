@@ -16,7 +16,7 @@ import {
 
 const field = 'h-12 w-full rounded-2xl border-2 border-line bg-card px-4 text-base outline-none transition-colors focus:border-accent';
 
-export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
+export function Auth({ mode, returnTo }: { mode: 'signin' | 'signup'; returnTo?: string }) {
   const account = useAccount();
   const creating = mode === 'signup';
   const [name, setName] = useState('');
@@ -76,7 +76,7 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
       const challenge = String(options.challenge);
       const response = await startRegistration({ optionsJSON: options as unknown as PublicKeyCredentialCreationOptionsJSON });
       await account.cloud.passkeyRegister(challenge, response);
-      navigate('/');
+      navigate(returnTo ?? '/');
     } catch {
       setError('Passkey setup was not completed. You can still use your password, or try again.');
     } finally {
@@ -97,7 +97,7 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
         <PrimaryButton type="button" disabled={passkeyBusy} onClick={() => void createPasskey()} className="w-full">
           {passkeyBusy ? 'Waiting for your device…' : 'Set up passkey'}
         </PrimaryButton>
-        <button type="button" onClick={() => navigate('/')} className="w-full py-2 text-sm font-medium text-accent underline-offset-2 hover:underline">
+        <button type="button" onClick={() => navigate(returnTo ?? '/')} className="w-full py-2 text-sm font-medium text-accent underline-offset-2 hover:underline">
           Continue with password
         </button>
       </div>,
@@ -113,7 +113,7 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
       const challenge = String(options.challenge);
       const response = await startAuthentication({ optionsJSON: options as unknown as PublicKeyCredentialRequestOptionsJSON });
       await account.cloud.passkeySignIn(challenge, response);
-      navigate('/');
+      navigate(returnTo ?? '/');
     } catch (err) {
       setError(err instanceof Error && err.name === 'NotAllowedError'
         ? 'Passkey sign-in was canceled or unavailable. Try your password instead.'
@@ -138,7 +138,7 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
         setAccountCreated(true);
         setBusy(false);
       } else {
-        navigate('/'); // signed in: straight to home
+        navigate(returnTo ?? '/');
       }
     } catch (err) {
       setError(friendlyAuthError(err));
@@ -208,11 +208,11 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
 
       <div className="flex flex-col items-center gap-3 text-sm">
         {!creating && (
-          <a href={link(`/reset?email=${encodeURIComponent(login.trim())}`)} className="font-medium text-accent underline-offset-2 hover:underline">
+          <a href={link(`/reset?email=${encodeURIComponent(login.trim())}${returnTo ? `&return=${encodeURIComponent(returnTo)}` : ''}`)} className="font-medium text-accent underline-offset-2 hover:underline">
             Forgot your password?
           </a>
         )}
-        <a href={creating ? link('/signin') : link('/signup')} className="font-medium text-accent underline-offset-2 hover:underline">
+        <a href={link(`/${creating ? 'signin' : 'signup'}${returnTo ? `?return=${encodeURIComponent(returnTo)}` : ''}`)} className="font-medium text-accent underline-offset-2 hover:underline">
           {creating ? 'Already have an account? Sign in' : 'New here? Create an account'}
         </a>
         <a href={link('/')} className="text-subtle underline-offset-2 hover:underline">

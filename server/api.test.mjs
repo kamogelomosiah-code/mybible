@@ -8,7 +8,7 @@ import { createMasterApi } from './masterapi.mjs';
 import { createMockMasterApi } from './mockMasterApi.mjs';
 
 let mock, kvServer, site, base, clock;
-const emailCodes = new Map();
+const emailLinks = new Map();
 
 const listen = (server) => new Promise((r) => server.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${server.address().port}`)));
 
@@ -31,8 +31,9 @@ before(async () => {
       assert.equal(url, 'https://api.emailjs.com/api/v1.0/email/send');
       const { template_params: params } = JSON.parse(options.body);
       assert.equal(params.to_email, params.email);
-      assert.match(params.passcode, /^\d{6}$/);
-      emailCodes.set(params.email, params.passcode);
+      const resetUrl = new URL(params.reset_url);
+      assert.equal(resetUrl.origin, 'https://mybible.space');
+      emailLinks.set(params.email, resetUrl.toString());
       return new Response('OK', { status: 200 });
     },
     otpSecret: 'test-reset-secret',
@@ -112,6 +113,46 @@ test('site icon is public to view, restricted to admins to change, and validates
   assert.deepEqual(reset.body.icon, { dataUrl: '', updatedAt: 0 });
 });
 
+test('library books stay hidden as drafts and every book-management action is admin-only', async () => {
+  const reader = await signUp();
+  const draft = { title: 'A Reader', author: 'Sam Example', description: '<script>alert(1)</script>Useful notes', category: 'Essays', coverUrl: 'data:image/png;base64,iVBORw0KGgo=', chapters: ['<p>First chapter</p>', 'Second chapter'] };
+  assert.equal((await call('POST', '/api/admin/books', draft, { token: reader.token })).status, 403);
+  assert.equal((await call('POST', '/api/admin/books', draft)).status, 401);
+  const made = await call('POST', '/api/admin/books', draft, { token: await adminToken() });
+  assert.equal(made.status, 200);
+  const id = made.body.book.id;
+  assert.match(id, /^b[a-f0-9]{24}$/);
+  assert.equal(made.body.book.description, 'Useful notes');
+  assert.equal(made.body.book.coverUrl, draft.coverUrl);
+  assert.equal(made.body.book.chapters[0], 'First chapter');
+  assert.equal((await call('GET', `/api/library/${id}`)).status, 404);
+  assert.equal((await call('GET', '/api/admin/books', null, { token: reader.token })).status, 403);
+  assert.equal((await call('PUT', `/api/admin/books/${id}`, { ...draft, status: 'published' }, { token: reader.token })).status, 403);
+  const published = await call('PUT', `/api/admin/books/${id}`, { ...draft, status: 'published' }, { token: await adminToken() });
+  assert.equal(published.status, 200);
+  assert.equal((await call('GET', '/api/library')).body.books[0].id, id);
+  const content = await call('GET', `/api/library/${id}`);
+  assert.equal(content.body.chapters.length, 2);
+  assert.equal((await call('DELETE', `/api/admin/books/${id}`, null, { token: reader.token })).status, 403);
+  assert.equal((await call('DELETE', `/api/admin/books/${id}`, null, { token: await adminToken() })).status, 200);
+  assert.equal((await call('GET', `/api/library/${id}`)).status, 404);
+});
+
+test('book reading positions and saved discoveries are private to the signed-in account', async () => {
+  const owner = await signUp();
+  const other = await signUp();
+  const reading = [{ bookId: 'b0123456789abcdef01234567', chapter: 3, offset: 1200, bookmarks: [2, 3], updatedAt: clock }];
+  assert.equal((await call('PUT', '/api/me/library', { items: reading })).status, 401);
+  assert.equal((await call('PUT', '/api/me/library', { items: reading }, { token: owner.token })).status, 200);
+  assert.deepEqual((await call('GET', '/api/me/library', null, { token: owner.token })).body.items, reading);
+  assert.deepEqual((await call('GET', '/api/me/library', null, { token: other.token })).body.items, []);
+  const answer = { id: 'answer-1', title: 'A guide to hope', prompt: 'Where can I find hope?', answer: 'A short answer.', reference: 'A Reader', savedAt: clock, kind: 'answer' };
+  assert.equal((await call('PUT', '/api/me/saved', { items: [answer] }, { token: owner.token })).status, 200);
+  assert.deepEqual((await call('GET', '/api/me/saved', null, { token: owner.token })).body.items, [answer]);
+  assert.deepEqual((await call('GET', '/api/me/saved', null, { token: other.token })).body.items, []);
+  assert.equal((await call('PUT', '/api/me/saved', { items: [{ ...answer, answer: '<script>bad</script>text' }] }, { token: owner.token })).body.items[0].answer, 'text');
+});
+
 test('verified readers can share a text-only Bible reflection to the community', async () => {
   const reader = await signUp();
   const posted = await call('POST', '/api/posts', { note: 'A saved answer about hope in the Bible.', name: reader.name }, { token: reader.token });
@@ -119,6 +160,33 @@ test('verified readers can share a text-only Bible reflection to the community',
   assert.equal(posted.body.post.note, 'A saved answer about hope in the Bible.');
   assert.deepEqual(posted.body.post.verses, []);
   assert.equal(posted.body.post.book, '');
+});
+
+test('readers can report community posts and only admins can dismiss or delete reports', async () => {
+  const owner = await adminToken();
+  const created = await call('POST', '/api/posts', { name: 'Thandi Mokoena', note: 'A reflection worth reviewing' }, { token: owner });
+  assert.equal(created.status, 200);
+  const postId = created.body.post.id;
+  const reader = await signUp();
+  assert.equal((await call('POST', `/api/posts/${postId}/report`, { reason: 'spam' })).status, 401);
+  assert.equal((await call('POST', `/api/posts/${postId}/report`, { reason: 'spam' }, { token: owner })).body.error.code, 'report/own-post');
+  assert.equal((await call('POST', `/api/posts/${postId}/report`, { reason: 'spam', details: 'Looks suspicious' }, { token: reader.token })).body.reported, true);
+  assert.equal((await call('GET', '/api/admin/reports', null, { token: reader.token })).status, 403);
+  assert.equal((await call('GET', '/api/admin/reports')).status, 401);
+  const reports = await call('GET', '/api/admin/reports', null, { token: owner });
+  assert.equal(reports.body.reports.length, 1);
+  assert.equal(reports.body.reports[0].details, 'Looks suspicious');
+  const reportId = reports.body.reports[0].id;
+  assert.equal((await call('POST', `/api/admin/reports/${reportId}`, { action: 'dismiss' }, { token: reader.token })).status, 403);
+  assert.equal((await call('POST', `/api/admin/reports/${reportId}`, { action: 'dismiss' }, { token: owner })).status, 200);
+  assert.equal((await call('GET', `/api/posts/${postId}`)).status, 200);
+
+  const second = await signUp();
+  await call('POST', `/api/posts/${postId}/report`, { reason: 'inappropriate' }, { token: second.token });
+  const nextReport = (await call('GET', '/api/admin/reports', null, { token: owner })).body.reports[0];
+  assert.equal((await call('POST', `/api/admin/reports/${nextReport.id}`, { action: 'delete' }, { token: owner })).status, 200);
+  assert.equal((await call('GET', `/api/posts/${postId}`)).status, 404);
+  assert.equal((await call('GET', '/api/admin/reports', null, { token: owner })).body.reports.length, 0);
 });
 
 test('sign up returns a session; the PIN is stored only as a salted hash', async () => {
@@ -177,6 +245,22 @@ test('sign in with email or username; a wrong PIN or unknown account gets the sa
   assert.equal(wrong.body.error.triesLeft, 4);
 });
 
+test('changing a password verifies the current password and ends existing sessions', async () => {
+  const email = fresh();
+  const oldPassword = 'strong-old-password';
+  const created = await call('POST', '/api/auth/signup', { email, name: 'Sam Ndlovu', password: oldPassword, admin: true });
+  assert.equal(created.status, 200);
+  const token = created.body.token;
+  assert.equal((await call('GET', '/api/me', null, { token })).body.admin, false, 'sign-up cannot make an account an admin');
+  assert.equal((await call('POST', '/api/auth/password', { currentPassword: 'wrong-password', newPassword: 'strong-new-password' }, { token })).body.error.code, 'auth/invalid-credential');
+  assert.equal((await call('GET', '/api/auth/me', null, { token })).status, 200, 'a wrong current password does not clear the session');
+  const changed = await call('POST', '/api/auth/password', { currentPassword: oldPassword, newPassword: 'strong-new-password' }, { token });
+  assert.equal(changed.status, 200);
+  assert.equal((await call('GET', '/api/auth/me', null, { token })).status, 401, 'the old session is ended');
+  assert.equal((await call('POST', '/api/auth/signin', { login: email, password: oldPassword })).status, 401);
+  assert.equal((await call('POST', '/api/auth/signin', { login: email, password: 'strong-new-password' })).status, 200);
+});
+
 test('a missing or made-up token is refused, and signing out ends the session', async () => {
   assert.equal((await call('GET', '/api/auth/me')).status, 401);
   assert.equal((await call('GET', '/api/auth/me', null, { token: 'tok_made_up_but_long_enough' })).status, 401);
@@ -207,35 +291,45 @@ test('password recovery never exposes a saved PIN hint', async () => {
   assert.deepEqual(unknown.body, { ok: true, email: '' });
 });
 
-test('password reset emails a one-time code, updates the password and ends old sessions', async () => {
+test('password reset emails a single-use expiring link, updates the password and ends old sessions', async () => {
   const a = await signUp();
   for (let i = 0; i < 5; i++) await call('POST', '/api/auth/signin', { login: a.email, pin: '5555' });
-  const sent = await call('POST', '/api/auth/reset', { login: a.username });
+  const sent = await call('POST', '/api/auth/reset', { login: a.username, returnTo: '/library/b0123456789abcdef01234567/read/3' });
   assert.equal(sent.status, 200);
-  assert.ok(sent.body.email.includes('•••'));
-  const code = emailCodes.get(a.email);
-  const codeKey = `bible-reset-code-${createHash('sha256').update(a.email).digest('hex')}`;
-  const storedCode = mock.store.get(codeKey);
-  assert.match(storedCode.digest, /^[a-f0-9]{64}$/);
-  assert.ok(!JSON.stringify(storedCode).includes(code));
-  const bad = await call('POST', '/api/auth/reset/confirm', { login: a.email, code: code === '111111' ? '222222' : '111111', password: 'strong-new-password' });
+  assert.deepEqual(sent.body, { ok: true, email: '' });
+  const resetUrl = new URL(emailLinks.get(a.email));
+  const token = resetUrl.searchParams.get('token');
+  assert.match(token, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(resetUrl.searchParams.get('return'), '/library/b0123456789abcdef01234567/read/3');
+  const resetKey = `bible-reset-link-${createHash('sha256').update(token).digest('hex')}`;
+  const storedReset = mock.store.get(resetKey);
+  assert.deepEqual(storedReset, { email: a.email, expiresAt: clock + 10 * 60_000 });
+  await call('POST', '/api/auth/reset', { login: a.email, returnTo: 'https://evil.example' });
+  const secondLink = new URL(emailLinks.get(a.email));
+  assert.equal(secondLink.searchParams.get('return'), null);
+  const activeToken = secondLink.searchParams.get('token');
+  const bad = await call('POST', '/api/auth/reset/confirm', { token: 'A'.repeat(43), password: 'strong-new-password' });
   assert.equal(bad.body.error.code, 'auth/invalid-action-code');
-  assert.equal((await call('POST', '/api/auth/reset/confirm', { login: a.email, code, password: 'short' })).body.error.code, 'auth/weak-password');
-  const ok = await call('POST', '/api/auth/reset/confirm', { login: a.email, code, password: 'strong-new-password' });
+  assert.equal((await call('POST', '/api/auth/reset/confirm', { token, password: 'strong-new-password' })).body.error.code, 'auth/invalid-action-code');
+  assert.equal((await call('POST', '/api/auth/reset/confirm', { token: activeToken, password: 'short' })).body.error.code, 'auth/weak-password');
+  const ok = await call('POST', '/api/auth/reset/confirm', { token: activeToken, password: 'strong-new-password' });
   assert.equal(ok.status, 200);
   assert.equal(ok.body.user.email, a.email);
   assert.equal((await call('GET', '/api/auth/me', null, { token: a.token })).status, 401, 'the old session ended');
   assert.equal((await call('POST', '/api/auth/signin', { login: a.email, pin: a.pin })).status, 401);
   assert.equal((await call('POST', '/api/auth/signin', { login: a.email, password: 'strong-new-password' })).status, 200);
-  assert.equal((await call('POST', '/api/auth/reset/confirm', { login: a.email, code, password: 'another-new-password' })).body.error.code, 'auth/invalid-action-code');
+  assert.equal((await call('POST', '/api/auth/reset/confirm', { token: activeToken, password: 'another-new-password' })).body.error.code, 'auth/invalid-action-code');
 });
 
-test('password recovery code guesses are rate limited', async () => {
+test('password recovery token guesses are rate limited and unused links expire', async () => {
   const a = await signUp();
   await call('POST', '/api/auth/reset', { login: a.email });
   let last;
-  for (let i = 0; i < 7; i++) last = await call('POST', '/api/auth/reset/confirm', { login: a.email, code: '000000', password: 'strong-new-password' });
+  for (let i = 0; i < 7; i++) last = await call('POST', '/api/auth/reset/confirm', { token: 'A'.repeat(43), password: 'strong-new-password' });
   assert.equal(last.status, 429);
+  const token = new URL(emailLinks.get(a.email)).searchParams.get('token');
+  clock += 10 * 60_000 + 1;
+  assert.equal((await call('POST', '/api/auth/reset/confirm', { token, password: 'strong-new-password' })).body.error.code, 'auth/invalid-action-code');
 });
 
 test('profile: starts empty, merges updates, and belongs to one user', async () => {

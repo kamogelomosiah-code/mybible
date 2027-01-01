@@ -68,10 +68,11 @@ if (env.MASTERAPI_URL && env.MASTERAPI_KEY) {
       templateId: env.EMAILJS_TEMPLATE_ID ?? 'template_f5wk353',
       publicKey: env.EMAILJS_PUBLIC_KEY ?? 'LGuvQ1lcyCwcl1xbZ',
     },
+    siteUrl: env.SITE_URL || 'https://mybible.space',
     ...(env.EMAILJS_DEV_LOG_CODES === '1' ? {
       emailjsFetch: async (_url, options) => {
-        const { email, passcode } = JSON.parse(options.body).template_params;
-        console.log(`[local email] password reset code for ${email}: ${passcode}`);
+        const { email, reset_url: resetUrl } = JSON.parse(options.body).template_params;
+        console.log(`[local email] password reset link for ${email}: ${resetUrl}`);
         return new Response('OK');
       },
     } : {}),

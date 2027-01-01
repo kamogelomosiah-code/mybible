@@ -1,4 +1,4 @@
-// A stand-in for MasterAPI (accounts, key/value storage, email codes, AI chat), for tests and for trying the app on your own computer.
+// A stand-in for MasterAPI (accounts, key/value storage, email delivery, AI chat), for tests and local development.
 //   node server/mockMasterApi.mjs      (listens on 4500, key "dev-key")
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';

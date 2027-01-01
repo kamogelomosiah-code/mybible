@@ -21,18 +21,19 @@ export interface SignUpInput {
 
 /** What the app needs from an account service. The server API implements it; a pretend version implements it for demos. */
 export interface Cloud {
-  /** Whether password recovery can email a code on this site. */
+  /** Whether password recovery can email a link on this site. */
   capabilities: { email: boolean };
   /** Called now and whenever the user signs in or out. Returns an unsubscribe function. */
   onUser(callback: (user: CloudUser | null) => void): () => void;
   signUp(input: SignUpInput): Promise<void>;
   /** Email, and a password. Older servers may still accept a PIN. */
   signIn(login: string, password: string): Promise<void>;
+  changePassword(currentPassword: string, newPassword: string): Promise<void>;
   signOut(): Promise<void>;
-  /** Emails a 6-digit code for choosing a new password. Returns the masked email it went to. */
-  sendResetCode(login: string): Promise<string>;
-  /** Checks the emailed code, sets the new password and signs the user in. */
-  confirmReset(login: string, code: string, password: string): Promise<void>;
+  /** Emails a one-time password reset link without revealing whether the account exists. */
+  sendResetLink(login: string, returnTo?: string): Promise<void>;
+  /** Checks the emailed link token and sets a new password. */
+  confirmReset(token: string, password: string): Promise<void>;
   passkeyRegisterOptions(): Promise<Record<string, unknown>>;
   passkeyRegister(challenge: string, response: unknown): Promise<void>;
   passkeySignInOptions(): Promise<Record<string, unknown>>;

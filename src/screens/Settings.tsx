@@ -1,6 +1,6 @@
 import { APP_NAME } from '../config.ts';
 import { ArrowLeft, Check, Maximize, Minimize, Plus } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { IconLink, LinkButton, SecondaryButton, TopBar } from '../components/ui.tsx';
 import { setChapterIntro, useChapterIntro } from '../lib/chapterIntro.ts';
 import { usePrefs, updatePrefs } from '../lib/prefs.ts';
@@ -9,6 +9,8 @@ import type { TextSize, Theme } from '../lib/types.ts';
 import { useAccount } from '../state/account.tsx';
 import { link } from '../lib/router.ts';
 import { startRegistration, type PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser';
+import { clearInstallPrompt, getInstallPrompt, subscribeInstallPrompt, type InstallPromptEvent } from '../lib/install.ts';
+import { friendlyAuthError, passwordProblem } from '../cloud/errors.ts';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -37,6 +39,53 @@ function Choice<T extends string>({ value, options, onPick, label }: { value: T;
   );
 }
 
+function InstallApp() {
+  const [prompt, setPrompt] = useState<InstallPromptEvent | null>(getInstallPrompt);
+  const [message, setMessage] = useState('');
+  const [standalone, setStandalone] = useState(false);
+
+  useEffect(() => {
+    const update = () => setStandalone(window.matchMedia('(display-mode: standalone)').matches || Boolean((navigator as Navigator & { standalone?: boolean }).standalone));
+    const available = () => {
+      setPrompt(getInstallPrompt());
+      setMessage('');
+    };
+    const installed = () => {
+      setPrompt(getInstallPrompt());
+      setStandalone(true);
+      setMessage('App installed. Your reading and account data stay saved.');
+    };
+    update();
+    const unsubscribe = subscribeInstallPrompt(available);
+    addEventListener('appinstalled', installed);
+    return () => {
+      unsubscribe();
+      removeEventListener('appinstalled', installed);
+    };
+  }, []);
+
+  const install = async () => {
+    if (!prompt) {
+      setMessage(standalone ? 'The app is already installed.' : 'To install, use your browser menu and choose “Install app” or “Add to Home Screen”.');
+      return;
+    }
+    await prompt.prompt();
+    const choice = await prompt.userChoice;
+    setMessage(choice.outcome === 'accepted' ? 'Installing the app…' : 'Install canceled. You can try again any time.');
+    clearInstallPrompt();
+  };
+
+  return (
+    <Section title="Install app">
+      <p className="mb-3 text-sm text-subtle">Install My Bible for a home-screen shortcut and offline access to pages you have already opened. Updates do not clear your saved data.</p>
+      <button type="button" onClick={() => void install()} className="inline-flex h-11 items-center rounded-full bg-tonal px-5 text-sm font-semibold text-on-tonal">
+        {standalone ? 'App installed' : 'Install app'}
+      </button>
+      {message && <p role="status" className="mt-3 text-sm text-subtle">{message}</p>}
+    </Section>
+  );
+}
+
 export function SettingsScreen() {
   const prefs = usePrefs();
   const account = useAccount();
@@ -47,6 +96,12 @@ export function SettingsScreen() {
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenSupported, setFullscreenSupported] = useState(false);
   const [fullscreenError, setFullscreenError] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordNotice, setPasswordNotice] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
 
   useEffect(() => {
     const syncFullscreen = () => setFullscreen(Boolean(document.fullscreenElement));
@@ -92,6 +147,30 @@ export function SettingsScreen() {
     }
   };
 
+  const changePassword = async (event: FormEvent) => {
+    event.preventDefault();
+    const issue = passwordProblem(newPassword) || (confirmPassword !== newPassword ? 'The passwords do not match' : '');
+    if (issue) {
+      setPasswordError(issue);
+      return;
+    }
+    if (!account.cloud) return;
+    setChangingPassword(true);
+    setPasswordError('');
+    setPasswordNotice('');
+    try {
+      await account.cloud.changePassword(currentPassword, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setPasswordNotice('Your password has been changed.');
+    } catch (reason) {
+      setPasswordError(friendlyAuthError(reason));
+    } finally {
+      setChangingPassword(false);
+    }
+  };
+
   return (
     <div className="min-h-dvh">
       <TopBar
@@ -103,6 +182,7 @@ export function SettingsScreen() {
         title={<h1 className="text-base font-semibold">Settings</h1>}
       />
       <main className="mx-auto max-w-xl px-5 pb-10 pt-4 lg:pt-10">
+        <InstallApp />
         <Section title="Text size">
           <Choice<TextSize>
             label="Text size"
@@ -230,6 +310,15 @@ export function SettingsScreen() {
                 <SecondaryButton onClick={signOut} disabled={signingOut}>
                   Sign out
                 </SecondaryButton>
+                <form onSubmit={(event) => void changePassword(event)} className="space-y-3 border-t border-line pt-4">
+                  <h3 className="font-semibold">Change password</h3>
+                  <label className="block text-sm">Current password<input type="password" required autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} className="mt-1 h-12 w-full rounded-2xl border-2 border-line bg-page px-4 text-base outline-none focus:border-accent" /></label>
+                  <label className="block text-sm">New password<input type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} className="mt-1 h-12 w-full rounded-2xl border-2 border-line bg-page px-4 text-base outline-none focus:border-accent" /></label>
+                  <label className="block text-sm">Confirm new password<input type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="mt-1 h-12 w-full rounded-2xl border-2 border-line bg-page px-4 text-base outline-none focus:border-accent" /></label>
+                  {passwordError && <p role="alert" className="text-sm text-[#b3261e] dark:text-[#f2b8b5]">{passwordError}</p>}
+                  {passwordNotice && <p role="status" className="text-sm text-accent">{passwordNotice}</p>}
+                  <button type="submit" disabled={changingPassword} className="h-11 rounded-full bg-tonal px-5 text-sm font-semibold text-on-tonal disabled:opacity-60">{changingPassword ? 'Changing…' : 'Update password'}</button>
+                </form>
                 <div className="border-t border-line pt-4">
                   <p className="mb-3 text-sm text-subtle">Use Face ID, Touch ID, fingerprint or your Android screen lock instead of typing a password.</p>
                   <SecondaryButton onClick={() => void createPasskey()} disabled={passkeyBusy}>

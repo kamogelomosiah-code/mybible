@@ -6,6 +6,8 @@ import { adoptHighlights, getHighlights, subscribeHighlights } from '../lib/high
 import { adoptPlans, getPlans, subscribePlans } from '../lib/planProgress.ts';
 import { adoptPrefs, getPrefs, subscribePrefs } from '../lib/prefs.ts';
 import { startSync } from '../lib/syncRunner.ts';
+import { adoptSavedAnswers, listSavedAnswers } from '../lib/myBooks.ts';
+import { call } from '../lib/http.ts';
 
 interface Account {
   /** False when this site has no accounts: the app still works, just without sign-in. */
@@ -67,6 +69,53 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       subscribePlans,
     });
   }, [cloud, uid]);
+
+  useEffect(() => {
+    if (!uid) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let syncing = false;
+    const fail = () => dispatchEvent(new CustomEvent('app:my-books-sync-error'));
+    const sync = async () => {
+      if (syncing) return;
+      syncing = true;
+      try {
+        const remote = await call<{ items: ReturnType<typeof listSavedAnswers> }>('GET', '/api/me/saved');
+        if (!live) return;
+        const merged = new Map(remote.items.map((item) => [item.id, item]));
+        for (const item of listSavedAnswers()) {
+          const saved = merged.get(item.id);
+          if (!saved || item.savedAt > saved.savedAt) merged.set(item.id, item);
+        }
+        const items = [...merged.values()].sort((a, b) => b.savedAt - a.savedAt).slice(0, 100);
+        adoptSavedAnswers(items);
+        await call('PUT', '/api/me/saved', { items });
+      } catch {
+        if (live) fail();
+      } finally {
+        syncing = false;
+      }
+    };
+    const changed = () => {
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        try {
+          await call('PUT', '/api/me/saved', { items: listSavedAnswers() });
+        } catch {
+          if (live) fail();
+        }
+      }, 250);
+    };
+    addEventListener('app:my-books-change', changed);
+    addEventListener('online', sync);
+    void sync();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      removeEventListener('app:my-books-change', changed);
+      removeEventListener('online', sync);
+    };
+  }, [uid]);
 
   const value = useMemo(() => ({ available: cloud !== null, ready, cloud, user }), [ready, cloud, user]);
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;

@@ -1,6 +1,6 @@
 // Try everything on your own computer, accounts included, with no MasterAPI account:
 //   npm run dev:local
-// Starts a pretend MasterAPI (in memory), the real accounts server on :3001 (email codes are printed here, not sent),
+// Starts a pretend MasterAPI (in memory), the real accounts server on :3001 (reset links are printed here, not sent),
 // and the website on :3000, which forwards /api to the server.
 import { spawn } from 'node:child_process';
 import { createMockMasterApi } from '../server/mockMasterApi.mjs';

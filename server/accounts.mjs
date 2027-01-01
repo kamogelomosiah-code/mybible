@@ -211,6 +211,13 @@ export function createAccounts({ store, now = () => Date.now() }) {
       if (typeof token === 'string') await store.removeSession(sha256(token));
     },
 
+    async changePassword(uid, currentPassword, nextPassword) {
+      const user = await store.findUser({ id: uid });
+      if (!user) throw new AccountError(401, 'auth/unauthenticated', 'Please sign in again');
+      await this.signIn(user.email, '', String(currentPassword ?? ''));
+      return this.resetPin(user.email, '', '', String(nextPassword ?? ''));
+    },
+
     /** Internal lookup for password-reset delivery. The recovery API never returns legacy hints. */
     async recovery(login) {
       const user = await find(login);

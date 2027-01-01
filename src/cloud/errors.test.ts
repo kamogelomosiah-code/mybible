@@ -8,7 +8,7 @@ test('known sign-in problems get plain messages', () => {
   assert.equal(friendlyAuthError({ code: 'auth/invalid-credential', triesLeft: 2 }), 'Wrong password. 2 tries left before a short lock');
   assert.equal(friendlyAuthError({ code: 'auth/invalid-credential', triesLeft: 1 }), 'Wrong password. 1 try left before a short lock');
   assert.equal(friendlyAuthError({ code: 'auth/locked', message: 'Too many wrong passwords. Try again in 15 minutes' }), 'Too many wrong passwords. Try again in 15 minutes');
-  assert.equal(friendlyAuthError({ code: 'auth/invalid-action-code' }), 'That code is wrong or has expired');
+  assert.equal(friendlyAuthError({ code: 'auth/invalid-action-code' }), 'That reset link is invalid or has expired. Request another link and try again');
   assert.equal(friendlyAuthError(new Error('boom')), 'Something went wrong. Please try again');
   assert.equal(friendlyAuthError(null), 'Something went wrong. Please try again');
 });

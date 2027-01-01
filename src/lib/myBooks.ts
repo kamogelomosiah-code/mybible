@@ -40,6 +40,10 @@ export function listSavedAnswers(): SavedAnswer[] {
   return read();
 }
 
+export function adoptSavedAnswers(items: SavedAnswer[]): void {
+  write(items);
+}
+
 export function saveAnswer(answer: Omit<SavedAnswer, 'id' | 'savedAt'>): SavedAnswer {
   const saved = { ...answer, id: crypto.randomUUID(), savedAt: Date.now() };
   write([saved, ...read()]);

@@ -67,8 +67,8 @@ export function createApiCloud(base: string, info: Info): Cloud {
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      if (auth && res.status === 401) setSession(null, null); // the sign-in expired or was ended elsewhere
       const err = data?.error ?? {};
+      if (auth && res.status === 401 && err.code === 'auth/unauthenticated') setSession(null, null);
       throw { code: err.code || 'server/error', message: typeof err.message === 'string' ? err.message : undefined, triesLeft: err.triesLeft };
     }
     return data as T;
@@ -103,15 +103,18 @@ export function createApiCloud(base: string, info: Info): Cloud {
     async signIn(login, password) {
       enter(await request('POST', '/api/auth/signin', { login, password, pin: password }));
     },
+    async changePassword(currentPassword, newPassword) {
+      enter(await request('POST', '/api/auth/password', { currentPassword, newPassword }, true));
+    },
     async signOut() {
       await request('POST', '/api/auth/signout', {}, true).catch(() => {}); // ends it on the server too, when online
       setSession(null, null);
     },
-    async sendResetCode(login) {
-      return (await request<{ email: string }>('POST', '/api/auth/reset', { login })).email;
+    async sendResetLink(login, returnTo) {
+      await request('POST', '/api/auth/reset', { login, returnTo });
     },
-    async confirmReset(login, code, password) {
-      enter(await request('POST', '/api/auth/reset/confirm', { login, code, password }));
+    async confirmReset(token, password) {
+      enter(await request('POST', '/api/auth/reset/confirm', { token, password }));
     },
     async passkeyRegisterOptions() {
       return request<Record<string, unknown>>('POST', '/api/auth/passkey/register/options', {}, true);

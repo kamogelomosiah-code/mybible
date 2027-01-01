@@ -11,6 +11,8 @@ import { timeAgo } from '../lib/time.ts';
 import { useAccount } from '../state/account.tsx';
 import { call } from '../lib/http.ts';
 import { defaultSiteIcon, resetSiteIcon, uploadSiteIcon, type SiteIconSettings } from '../lib/siteIcon.ts';
+import { BookAdminManager } from './Library.tsx';
+import { listPostReports, resolvePostReport, type PostReport } from '../lib/community.ts';
 
 /** The admin's review queue: plans readers shared, waiting to be approved before everyone can see them. */
 export function AdminScreen() {
@@ -99,11 +101,62 @@ export function AdminScreen() {
           </p>
         </div>
         {me?.admin && <SiteIconManager />}
+        {me?.admin && <BookAdminManager />}
         {me?.admin && <ReviewQueues />}
+        {me?.admin && <PostReportQueue />}
         <h2 className="mb-3 mt-10 text-lg font-semibold">Plans</h2>
         {body}
       </main>
     </div>
+  );
+}
+
+function PostReportQueue() {
+  const [reports, setReports] = useState<PostReport[] | null>(null);
+  const [error, setError] = useState('');
+  const [busyId, setBusyId] = useState('');
+
+  useEffect(() => {
+    let live = true;
+    listPostReports().then(
+      (items) => live && setReports(items),
+      (reason) => live && setError((reason as Error).message || 'Could not load reports.'),
+    );
+    return () => { live = false; };
+  }, []);
+
+  const resolve = async (item: PostReport, action: 'dismiss' | 'delete') => {
+    setBusyId(item.id);
+    setError('');
+    try {
+      await resolvePostReport(item.id, action);
+      setReports((items) => items?.filter((report) => report.id !== item.id && (action !== 'delete' || report.post.id !== item.post.id)) ?? null);
+    } catch (reason) {
+      setError((reason as Error).message || 'Could not resolve the report.');
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  return (
+    <section className="mt-8">
+      <h2 className="mb-3 text-lg font-semibold">Community reports</h2>
+      {error && <p role="alert" className="mb-3 text-sm text-[#b3261e]">{error}</p>}
+      {!reports ? <div className="h-20 animate-pulse rounded-3xl bg-card" aria-label="Loading reports" /> :
+        reports.length === 0 ? <p className="rounded-3xl bg-card p-5 text-center text-sm text-subtle">No community reports waiting.</p> :
+          <ul className="space-y-3">{reports.map((item) => (
+            <li key={item.id} className="rounded-3xl bg-card p-4">
+              <p className="text-xs font-semibold uppercase tracking-wider text-accent">{item.reason} · {timeAgo(item.createdAt)}</p>
+              <p className="mt-2 text-sm font-medium">Post by {item.post.name}</p>
+              <p className="mt-1 whitespace-pre-line text-sm text-subtle">{item.post.note || item.post.text || 'Shared Bible verse'}</p>
+              {item.details && <p className="mt-2 rounded-xl bg-page p-3 text-sm">Reporter’s note: {item.details}</p>}
+              <div className="mt-3 flex gap-2">
+                <button type="button" disabled={busyId === item.id} onClick={() => void resolve(item, 'dismiss')} className="h-10 rounded-full bg-tonal px-4 text-sm font-medium text-on-tonal disabled:opacity-60">Dismiss</button>
+                <button type="button" disabled={busyId === item.id} onClick={() => void resolve(item, 'delete')} className="h-10 rounded-full bg-[#b3261e] px-4 text-sm font-medium text-white disabled:opacity-60">Delete post</button>
+              </div>
+            </li>
+          ))}</ul>}
+    </section>
   );
 }
 
