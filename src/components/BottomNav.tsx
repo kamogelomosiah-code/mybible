@@ -45,14 +45,15 @@ export function BottomNav() {
               key={id}
               href={href}
               aria-current={selected ? 'page' : undefined}
-              className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-2 text-xs font-medium ${
+              title={label}
+              className={`flex min-w-0 items-center justify-center rounded-2xl p-2 ${
                 selected ? 'text-on-tonal' : 'text-subtle hover:text-ink'
               }`}
             >
-              <span className={`flex h-8 w-12 items-center justify-center rounded-full ${selected ? 'bg-accent text-on-accent' : ''}`}>
-                <Icon size={20} strokeWidth={selected ? 2.3 : 1.9} />
+              <span className={`flex h-11 w-11 items-center justify-center rounded-full ${selected ? 'bg-accent text-on-accent' : ''}`}>
+                <Icon size={22} strokeWidth={selected ? 2.3 : 1.9} aria-hidden />
               </span>
-              <span className="w-full truncate text-center">{label}</span>
+              <span className="sr-only">{label}</span>
             </a>
           );
         })}
