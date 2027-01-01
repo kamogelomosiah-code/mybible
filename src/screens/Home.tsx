@@ -101,7 +101,7 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
 
       <div className="mx-auto max-w-6xl px-5 pb-[max(2.5rem,env(safe-area-inset-bottom))] lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-14 lg:px-10">
         <aside className="pt-6 lg:sticky lg:top-0 lg:self-start lg:pt-12">
-          <h1 className="text-[1.9rem] font-semibold leading-tight tracking-tight sm:text-4xl">{greeting(now, prefs.name)}</h1>
+          {tab === 'read' && <h1 className="text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">{greeting(now, prefs.name)}</h1>}
 
           {account.ready && account.available && !account.user && (
             <section className="mt-4 rounded-3xl bg-card p-4" aria-label="Account">
@@ -147,13 +147,13 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
             </form>
           </section>
 
-          <figure className="relative mt-5 overflow-hidden rounded-[32px] bg-gradient-to-br from-tonal via-card to-card p-7 shadow-sm ring-1 ring-line sm:p-9">
-            <Quote aria-hidden size={92} strokeWidth={1.5} className="pointer-events-none absolute -right-2 -top-2 rotate-180 text-accent opacity-[0.13]" />
-            <p className="relative text-xs font-semibold uppercase tracking-[0.2em] text-accent">Verse of the day</p>
+          {tab === 'read' && <figure className="relative mt-5 overflow-hidden rounded-[28px] bg-gradient-to-br from-tonal via-card to-card p-5 shadow-sm ring-1 ring-line sm:p-6">
+            <Quote aria-hidden size={64} strokeWidth={1.5} className="pointer-events-none absolute -right-2 -top-2 rotate-180 text-accent opacity-[0.13]" />
+            <p className="relative text-xs font-semibold uppercase tracking-[0.16em] text-accent">Verse of the day</p>
             <p className="relative mt-1 text-xs text-subtle">{now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-            <blockquote className="relative mt-5 font-serif text-[1.55rem] leading-[1.45] sm:text-[1.85rem]">{tidyVerse(verse.text)}</blockquote>
-            <div aria-hidden className="relative mt-6 h-1 w-12 rounded-full bg-accent" />
-            <figcaption className="relative mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <blockquote className="relative mt-3 font-serif text-xl leading-[1.45] sm:text-2xl">{tidyVerse(verse.text)}</blockquote>
+            <div aria-hidden className="relative mt-4 h-1 w-10 rounded-full bg-accent" />
+            <figcaption className="relative mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <span className="text-base font-semibold">{reference}</span>
               <span className="-mr-2 flex items-center">
                 <button
@@ -170,7 +170,7 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
                 </a>
               </span>
             </figcaption>
-          </figure>
+          </figure>}
 
         </aside>
 

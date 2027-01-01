@@ -49,7 +49,7 @@ async function verifySources(answer: string, translation: string): Promise<void>
 }
 
 export function AskBible({ question = '' }: { question?: string }) {
-  const { translation, name } = usePrefs();
+  const { translation } = usePrefs();
   const community = useCommunityAvailable();
   const me = useMe();
   const [book, setBook] = useState('');
@@ -162,48 +162,17 @@ export function AskBible({ question = '' }: { question?: string }) {
         title={<span className="text-base font-semibold">Research</span>}
         right={<IconLink href={link('/my-books')} label="My Books"><LibraryBig size={20} /></IconLink>}
       />
-      <main className="mx-auto max-w-2xl px-5 pt-7 lg:pt-12">
-        <div className="mb-6 rounded-[28px] bg-gradient-to-br from-tonal via-card to-card p-6 ring-1 ring-line sm:p-8">
-          <div className="flex items-center gap-2 text-accent"><Sparkles size={20} /><span className="text-xs font-semibold uppercase tracking-[0.18em]">A thoughtful place to begin</span></div>
-          <h1 className="mt-3 font-serif text-3xl leading-tight sm:text-4xl">Research the Bible, verse by verse.</h1>
-          <p className="mt-3 max-w-xl leading-relaxed text-subtle">Ask a question and continue the conversation. Answers are grounded in Scripture, with source verses you can open and read.</p>
-        </div>
-
-        <form onSubmit={ask} className="space-y-4 rounded-3xl bg-card p-4 sm:p-5">
-          <div role="tablist" aria-label="What would you like to make?" className="grid grid-cols-2 gap-1 rounded-full bg-page p-1">
-            {([
-              ['answer', 'Ask a question', BookOpenCheck],
-              ['guide', 'Make a reading guide', BookOpen],
-            ] as const).map(([id, label, Icon]) => (
-              <button key={id} type="button" role="tab" aria-selected={kind === id} onClick={() => setKind(id)} className={`flex min-h-11 items-center justify-center gap-2 rounded-full px-2 text-sm font-medium ${kind === id ? 'bg-tonal text-on-tonal shadow-sm' : 'text-subtle'}`}>
-                <Icon size={16} /> {label}
-              </button>
-            ))}
-          </div>
-          <label className="block">
-            <span className="mb-1.5 block text-sm font-medium">{kind === 'guide' ? 'What would you like to read about?' : 'What would you like to understand?'}</span>
-            <textarea ref={promptRef} value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={300} rows={1} placeholder={kind === 'guide' ? 'For example: finding hope when life feels uncertain' : 'For example: What does the Bible say about forgiveness?'} className={`${field} resize-none overflow-hidden py-3`} />
-          </label>
-          <details className="group rounded-2xl bg-page p-3">
-            <summary className="cursor-pointer select-none text-sm font-medium text-accent">Focus on a passage (optional)</summary>
-            <div className="mt-3 grid grid-cols-[1fr_6rem] gap-2">
-              <select value={book} onChange={(event) => setBook(event.target.value)} aria-label="Bible book" className={`${field} h-11`}>
-                <option value="">The whole Bible</option>
-                {BOOKS.map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}
-              </select>
-              <input type="number" min={1} max={150} value={chapter} onChange={(event) => setChapter(Math.max(1, Math.floor(Number(event.target.value)) || 1))} aria-label="Chapter" disabled={!book} className={`${field} h-11 disabled:opacity-50`} />
-            </div>
-            <p className="mt-2 text-xs text-muted">The selected chapter will be included as context for your question.</p>
-          </details>
-          {error && <p role="alert" className="text-sm font-medium text-[#b3261e] dark:text-[#f2b8b5]">{error}</p>}
-          <button type="submit" disabled={!prompt.trim() || busy} className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-accent px-5 font-semibold text-on-accent shadow-sm disabled:opacity-50">
-            {busy ? <span className="animate-pulse">Thinking…</span> : <><Send size={17} /> {kind === 'guide' ? 'Make guide' : 'Ask'}</>}
-          </button>
-          <p className="text-center text-xs text-muted">AI can make mistakes. Read the Bible passage for yourself too.</p>
-        </form>
+      <main className="mx-auto flex min-h-[calc(100dvh-8rem)] max-w-3xl flex-col px-4 pb-4 sm:px-5">
+        {turns.length === 0 && (
+          <section className="flex flex-1 flex-col items-center justify-center py-12 text-center">
+            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-tonal text-accent"><BookOpen size={26} /></span>
+            <h1 className="mt-5 max-w-xl font-serif text-3xl leading-tight sm:text-4xl">What would you like to explore in the Bible?</h1>
+            <p className="mt-3 max-w-lg leading-relaxed text-subtle">Ask a question and continue the conversation. Answers are grounded in Scripture, with source verses you can open and read.</p>
+          </section>
+        )}
 
         {libraryError && <p role="alert" className="mt-4 text-center text-sm font-medium text-[#b3261e] dark:text-[#f2b8b5]">{libraryError}</p>}
-        <section className="mt-8 space-y-6" aria-label="Research conversation" aria-live="polite">
+        <section className="mt-6 space-y-6" aria-label="Research conversation" aria-live="polite">
           {turns.map((turn) => (
             <article key={turn.id} className="space-y-3">
               <div className="flex justify-end">
@@ -243,7 +212,40 @@ export function AskBible({ question = '' }: { question?: string }) {
           ))}
         </section>
 
-        <p className="mt-8 text-center text-sm text-subtle">Your saved answers stay on this device. <a href={link('/my-books')} className="font-medium text-accent hover:underline">Open My Books</a>{name ? ` · Welcome back, ${name.split(/\s+/)[0]}` : ''}</p>
+        <form onSubmit={ask} className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 mt-6 space-y-2 border-t border-line bg-page/95 px-4 py-3 backdrop-blur sm:-mx-5 sm:px-5">
+          <div role="tablist" aria-label="What would you like to make?" className="flex gap-1">
+            {([
+              ['answer', 'Ask a question', BookOpenCheck],
+              ['guide', 'Reading guide', BookOpen],
+            ] as const).map(([id, label, Icon]) => (
+              <button key={id} type="button" role="tab" aria-selected={kind === id} onClick={() => setKind(id)} className={`flex min-h-9 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium ${kind === id ? 'bg-tonal text-on-tonal' : 'text-subtle'}`}>
+                <Icon size={15} /> {label}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-end gap-2 rounded-3xl border border-line bg-card p-2">
+            <label className="min-w-0 flex-1">
+              <span className="sr-only">{kind === 'guide' ? 'What would you like to read about?' : 'Ask a question about the Bible'}</span>
+              <textarea ref={promptRef} value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={300} rows={1} placeholder={kind === 'guide' ? 'What would you like to read about?' : 'Ask about the Bible…'} className="max-h-36 min-h-11 w-full resize-none overflow-y-auto bg-transparent px-3 py-3 text-base leading-6 outline-none" />
+            </label>
+            <button type="submit" disabled={!prompt.trim() || busy} aria-label={kind === 'guide' ? 'Make reading guide' : 'Send question'} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent disabled:opacity-50">
+              {busy ? <span className="animate-pulse text-xs">…</span> : <Send size={18} />}
+            </button>
+          </div>
+          <details className="group">
+            <summary className="w-fit cursor-pointer select-none px-2 py-1 text-xs font-medium text-accent">Focus on a passage (optional)</summary>
+            <div className="mt-2 grid grid-cols-[1fr_6rem] gap-2 rounded-2xl bg-card p-3">
+              <select value={book} onChange={(event) => setBook(event.target.value)} aria-label="Bible book" className={`${field} h-11`}>
+                <option value="">The whole Bible</option>
+                {BOOKS.map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}
+              </select>
+              <input type="number" min={1} max={150} value={chapter} onChange={(event) => setChapter(Math.max(1, Math.floor(Number(event.target.value)) || 1))} aria-label="Chapter" disabled={!book} className={`${field} h-11 disabled:opacity-50`} />
+              <p className="col-span-full text-xs text-muted">The selected chapter will be included as context for your question.</p>
+            </div>
+          </details>
+          {error && <p role="alert" className="text-sm font-medium text-[#b3261e] dark:text-[#f2b8b5]">{error}</p>}
+          <p className="px-2 text-xs text-muted">AI can make mistakes. Read the Bible passage for yourself too.</p>
+        </form>
       </main>
     </div>
   );
