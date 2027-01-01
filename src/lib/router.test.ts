@@ -14,8 +14,17 @@ test('pages', () => {
 });
 
 test('links in emails carry a token', () => {
-  assert.deepEqual(parseRoute('#/reset?email=a%40b.co'), { name: 'reset', email: 'a@b.co' });
-  assert.deepEqual(parseRoute('#/reset'), { name: 'reset', email: '' });
+  assert.deepEqual(parseRoute('#/reset?email=a%40b.co'), { name: 'reset', email: 'a@b.co', token: '' });
+  assert.deepEqual(parseRoute('/reset?token=secret'), { name: 'reset', email: '', token: 'secret' });
+  assert.deepEqual(parseRoute('#/reset'), { name: 'reset', email: '', token: '' });
+});
+
+test('account prompts preserve safe return paths and reject external redirects', () => {
+  const returnTo = '/library/b0123456789abcdef01234567/read/3';
+  assert.deepEqual(parseRoute(`/signup?return=${encodeURIComponent(returnTo)}`), { name: 'signup', returnTo });
+  assert.deepEqual(parseRoute(`/signin?return=${encodeURIComponent(returnTo)}`), { name: 'signin', returnTo });
+  assert.deepEqual(parseRoute('/signin?return=https%3A%2F%2Fevil.example'), { name: 'signin' });
+  assert.deepEqual(parseRoute('/signin?return=%2F%2Fevil.example'), { name: 'signin' });
 });
 
 test('reader links', () => {
@@ -64,4 +73,16 @@ test('Ask Bible and My Books have their own pages', () => {
   assert.deepEqual(parseRoute('/ask'), { name: 'ask', question: undefined });
   assert.deepEqual(parseRoute('/ask?q=How+can+I+find+hope%3F'), { name: 'ask', question: 'How can I find hope?' });
   assert.deepEqual(parseRoute('/my-books'), { name: 'myBooks' });
+});
+
+test('the general library has browse, book and chapter addresses', () => {
+  const id = 'b0123456789abcdef01234567';
+  assert.deepEqual(parseRoute('/library'), { name: 'library', id: undefined });
+  assert.deepEqual(parseRoute(`/library/${id}`), { name: 'library', id });
+  assert.deepEqual(parseRoute(`/library/${id}/read/4`), { name: 'library', id, chapter: 4 });
+  assert.deepEqual(parseRoute('/library/not-a-book/read/4'), { name: 'library', id: undefined });
+});
+
+test('the tools page has its own route', () => {
+  assert.deepEqual(parseRoute('/tools'), { name: 'tools' });
 });

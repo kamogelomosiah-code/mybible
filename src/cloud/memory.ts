@@ -33,6 +33,7 @@ interface Stored {
 
 export function createMemoryCloud(): Cloud {
   const listeners = new Set<(u: CloudUser | null) => void>();
+  const resetTokens = new Map<string, string>();
   const users = () => read<Record<string, Stored>>(USERS, {});
   const current = (): CloudUser | null => {
     const email = read<string | null>(SESSION, null);
@@ -46,8 +47,6 @@ export function createMemoryCloud(): Cloud {
     if (text.includes('@') && !text.startsWith('@')) return all[text] ? [text, all[text]] : null;
     return Object.entries(all).find(([, u]) => u.username === normalizeUsername(text)) ?? null;
   };
-  const mask = (email: string) => email.replace(/^(.{1,2})[^@]*/, '$1•••');
-
   return {
     capabilities: { email: true },
     onUser(cb) {
@@ -84,27 +83,44 @@ export function createMemoryCloud(): Cloud {
       write(SESSION, key);
       emit();
     },
+    async changePassword(currentPassword, newPassword) {
+      await pause();
+      const email = current()?.email;
+      const bad = passwordProblem(newPassword);
+      if (bad) fail('auth/weak-password', bad);
+      const all = users();
+      if (!email) return fail('auth/invalid-credential');
+      const user = all[email];
+      if (!user || user.password !== currentPassword) fail('auth/invalid-credential');
+      user.password = newPassword;
+      user.wrong = 0;
+      write(USERS, all);
+      emit();
+    },
     async signOut() {
       localStorage.removeItem(SESSION);
       emit();
     },
-    async sendResetCode(login) {
+    async sendResetLink(login) {
       await pause();
       const found = find(login);
-      if (!found) return fail('auth/user-not-found');
-      console.info('[demo] PIN reset code: 123456');
-      return mask(found[0]);
+      if (found) {
+        const token = `demo-reset-${found[0]}`;
+        resetTokens.set(token, found[0]);
+        console.info(`[demo] password reset token: ${token}`);
+      }
     },
-    async confirmReset(login, code, password) {
+    async confirmReset(token, password) {
       await pause();
-      const found = find(login);
-      if (!found || code !== '123456') return fail('auth/invalid-action-code');
+      const email = resetTokens.get(token);
+      if (!email) return fail('auth/invalid-action-code');
       const bad = passwordProblem(password);
       if (bad) fail('auth/weak-pin', bad);
       const all = users();
-      Object.assign(all[found[0]], { password, wrong: 0 });
+      Object.assign(all[email], { password, wrong: 0 });
       write(USERS, all);
-      write(SESSION, found[0]);
+      write(SESSION, email);
+      resetTokens.delete(token);
       emit();
     },
     async passkeyRegisterOptions() {

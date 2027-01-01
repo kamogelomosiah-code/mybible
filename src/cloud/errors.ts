@@ -33,11 +33,11 @@ export function friendlyAuthError(error: unknown): string {
     case 'auth/network-request-failed':
       return 'No connection. Check your internet and try again';
     case 'auth/invalid-action-code':
-      return 'That code is wrong or has expired';
+      return 'That reset link is invalid or has expired. Request another link and try again';
     case 'email/not-configured':
       return 'Email isn’t set up on this site yet';
     case 'email/send-failed':
-      return 'We couldn’t send the code. Try again later';
+      return 'We couldn’t send the reset link. Try again later';
     case 'server/storage-unavailable':
       return 'Can’t reach the saved data right now. Try again in a moment';
     default:

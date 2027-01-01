@@ -30,8 +30,11 @@ export function useSiteIcon(): SiteIconSettings {
   useEffect(() => {
     if (loading) return;
     loading = true;
-    void call<{ icon: SiteIconSettings }>('GET', '/api/site/icon').then(
-      ({ icon }) => setSiteIcon(icon),
+    void call<{ icon?: SiteIconSettings }>('GET', '/api/site/icon').then(
+      (result) => {
+        const icon = result?.icon;
+        if (icon && typeof icon.dataUrl === 'string' && Number.isFinite(icon.updatedAt)) setSiteIcon(icon);
+      },
       () => undefined,
     );
   }, []);

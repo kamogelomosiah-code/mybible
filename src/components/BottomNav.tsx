@@ -16,6 +16,8 @@ export function BottomNav() {
           ? 'explore'
           : route.name === 'ask'
             ? 'research'
+            : route.name === 'library'
+              ? 'explore'
             : route.name === 'myBooks'
               ? 'library'
               : route.name === 'settings'
@@ -31,13 +33,8 @@ export function BottomNav() {
   ] as const;
 
   return (
-<<<<<<< HEAD
-    <nav aria-label="Main navigation" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-page/95 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg">
-      <div className="mx-auto grid h-16 max-w-xl grid-cols-3">
-=======
     <nav aria-label="Main navigation" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-tonal/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg">
       <div className="mx-auto grid h-16 max-w-3xl grid-cols-5">
->>>>>>> d8a93713e1d7ccb651b91479f74bc76d71e7153a
         {items.map(([id, href, label, Icon]) => {
           const selected = active === id;
           return (

@@ -2,8 +2,7 @@
 
 **Live: [mybible.space](https://mybible.space/)**
 
-A calm, fast Bible app for everyday readers: 61 free translations, a verse of the day, reading plans, AI help that explains
-every chapter, and a small community, all on a phone-first design. Reading never needs an account.
+A calm, fast reading app for everyday readers: 61 free Bible translations alongside an admin-managed library for books of every kind, a verse of the day, reading plans, AI help that explains every chapter, and a small community. Reading never needs an account.
 
 **Built with** React 19 · TypeScript · Vite · Tailwind CSS v4 · a small Node.js server · MasterAPI (accounts, storage, AI) ·
 OpenRouter or Gemini for AI · hosted on Render behind Cloudflare.
@@ -13,6 +12,8 @@ OpenRouter or Gemini for AI · hosted on Render behind Cloudflare.
 | | |
 | --- | --- |
 | **Read** | Full chapters in 61 translations and 34 languages, highlights, and your place saved and synced |
+| **General library** | Browse published books by category, search, choose chapters, resume reading and save bookmarks |
+| **Book management** | Admin-only book catalog with drafts, publishing, featured books and editable chapters |
 | **Chapter overview** | A short AI overview before each chapter (what's happening and the big idea), with more folded away |
 | **Chapter summary** | A button at the end of every chapter: the AI summarises it and speaks its message to you |
 | **Explain and translate** | Select verses and ask what they mean, their background or how to live them out |
@@ -59,9 +60,11 @@ npm start            # serves dist/ on $PORT (what Render runs)
 ## Turning on real accounts
 
 Without settings the site is a plain reader. Accounts need the small server in `server.mjs`. People sign up with their name, email and password, then can
-add a device passkey. Password recovery sends a one-time code through EmailJS; passwords are never emailed or stored in plain text. Your **MasterAPI**
+add a device passkey. Password recovery sends a single-use, expiring link through EmailJS; passwords are never emailed or stored in plain text. Your **MasterAPI**
 keeps account hashes, saved data, posts and plans. Follow
 **[docs/ACCOUNTS-SETUP.md](docs/ACCOUNTS-SETUP.md)**.
+
+Set `ADMIN_EMAILS` on the server to comma-separated administrator email addresses. Create the first account with one of those addresses through the normal sign-up page; sign-up cannot grant a role. The `/admin` route and all book-management API operations check the server-side allowlist. The existing MasterAPI stores the general library and account reading progress. Admins can import TXT, EPUB and PDF files up to 25 MB; PDF extraction loads PDF.js from cdnjs, and scanned PDFs need OCR before import.
 
 ## Hosting
 

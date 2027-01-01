@@ -14,16 +14,24 @@ export type Route =
   | { name: 'newGroup' }
   | { name: 'group'; id: string }
   | { name: 'admin' }
+  | { name: 'library'; id?: string; chapter?: number }
+  | { name: 'tools' }
   | { name: 'ask'; question?: string }
   | { name: 'myBooks' }
-  | { name: 'signin' }
-  | { name: 'signup' }
-  | { name: 'reset'; email: string }
+  | { name: 'signin'; returnTo?: string }
+  | { name: 'signup'; returnTo?: string }
+  | { name: 'reset'; email: string; token: string; returnTo?: string }
   | { name: 'books'; book?: string }
   | { name: 'read'; book: string; chapter: number; verse?: number }
   | { name: 'settings' };
 
 const HOME: Route = { name: 'home' };
+
+function safeReturnPath(value: string | null): string | undefined {
+  return value && value.startsWith('/') && !value.startsWith('//') && !value.includes('\\') && !value.includes('://')
+    ? value
+    : undefined;
+}
 
 /** Pages have real addresses (/read/JHN/3/16) so search engines can index each chapter. Old #/… links are still understood. */
 export function parseRoute(hash: string): Route {
@@ -55,12 +63,28 @@ export function parseRoute(hash: string): Route {
   }
   if (a === 'u' && b && /^[a-f0-9]{20}$/.test(b)) return { name: 'profile', id: b };
   if (a === 'admin') return { name: 'admin' };
+  if (a === 'tools') return { name: 'tools' };
+  if (a === 'library') {
+    if (b && /^b[a-f0-9]{24}$/.test(b) && c === 'read') {
+      const chapter = Math.max(1, Math.floor(Number(d)) || 1);
+      return { name: 'library', id: b, chapter };
+    }
+    return { name: 'library', id: b && /^b[a-f0-9]{24}$/.test(b) ? b : undefined };
+  }
   if (a === 'ask') return { name: 'ask', question: new URLSearchParams(query).get('q') ?? undefined };
   if (a === 'my-books') return { name: 'myBooks' };
-  if (a === 'signin') return { name: 'signin' };
-  if (a === 'signup') return { name: 'signup' };
+  if (a === 'signin' || a === 'signup') {
+    const returnTo = safeReturnPath(new URLSearchParams(query).get('return'));
+    return returnTo ? { name: a, returnTo } : { name: a };
+  }
   if (a === 'settings') return { name: 'settings' };
-  if (a === 'reset') return { name: 'reset', email: new URLSearchParams(query).get('email') ?? '' };
+  if (a === 'reset') {
+    const params = new URLSearchParams(query);
+    const returnTo = safeReturnPath(params.get('return'));
+    const email = params.get('email') ?? '';
+    const token = params.get('token') ?? '';
+    return returnTo ? { name: 'reset', email, token, returnTo } : { name: 'reset', email, token };
+  }
   if (a === 'books') return { name: 'books', book: BOOK_BY_CODE[b?.toUpperCase()] ? b.toUpperCase() : undefined };
   // Links from the first version looked like #/KJV/JHN/3/16; open them in the reader.
   const read = a === 'read' ? [b, c, d] : TRANSLATION_BY_ID[a] ? [b, c, d] : null;

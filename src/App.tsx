@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { APP_NAME } from './config.ts';
 import { accentVars, DEFAULT_ACCENT, isAccent } from './data/accents.ts';
 import { BOOK_BY_CODE } from './data/books.ts';
@@ -25,6 +25,8 @@ import { SettingsScreen } from './screens/Settings.tsx';
 import { AccountProvider } from './state/account.tsx';
 import { applySiteIcon, defaultSiteIcon, useSiteIcon } from './lib/siteIcon.ts';
 import { BottomNav } from './components/BottomNav.tsx';
+import { LibraryBrowse, LibraryReader, LibraryScreen } from './screens/Library.tsx';
+import { ToolsScreen } from './screens/Tools.tsx';
 
 export default function App() {
   const route = useRoute();
@@ -73,6 +75,12 @@ export default function App() {
       case 'admin':
         applySeo({ title: `Admin – ${APP_NAME}`, path: 'admin/', noindex: true });
         break;
+      case 'library':
+        applySeo({ title: `Library – ${APP_NAME}`, description: 'Browse and read books of every kind.', path: 'library/' });
+        break;
+      case 'tools':
+        applySeo({ title: `Tools – ${APP_NAME}`, description: 'Handy tools for readers and creators.', path: 'tools/', noindex: true });
+        break;
       case 'ask':
         applySeo({ title: `Research – ${APP_NAME}`, description: 'Research Bible questions with answers grounded in Scripture and linked source verses.', path: 'ask/', noindex: true });
         break;
@@ -116,10 +124,10 @@ export default function App() {
   switch (route.name) {
     case 'signin':
     case 'signup':
-      screen = <Auth key={route.name} mode={route.name} />; // key: switching sign in / sign up starts a clean form
+      screen = <Auth key={route.name} mode={route.name} returnTo={route.returnTo} />; // key: switching sign in / sign up starts a clean form
       break;
     case 'reset':
-      screen = <ForgotPin login={route.email} />;
+      screen = <ForgotPin login={route.email} token={route.token} returnTo={route.returnTo} />;
       break;
     case 'books':
       screen = <Books book={route.book} />;
@@ -160,6 +168,14 @@ export default function App() {
     case 'admin':
       screen = <AdminScreen />;
       break;
+    case 'library':
+      screen = route.id && route.chapter
+        ? <LibraryReader id={route.id} chapter={route.chapter} />
+        : <LibraryScreen id={route.id} />;
+      break;
+    case 'tools':
+      screen = <ToolsScreen />;
+      break;
     case 'ask':
       screen = <AskBible question={route.question} />;
       break;
@@ -170,9 +186,21 @@ export default function App() {
       screen = <Home tab={(route.name === 'home' && route.tab) || 'read'} />;
   }
   const showBottomNav = route.name !== 'signin' && route.name !== 'signup' && route.name !== 'reset';
+  const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine);
+  useEffect(() => {
+    const online = () => setOffline(false);
+    const offlineNow = () => setOffline(true);
+    addEventListener('online', online);
+    addEventListener('offline', offlineNow);
+    return () => {
+      removeEventListener('online', online);
+      removeEventListener('offline', offlineNow);
+    };
+  }, []);
   return (
     <AccountProvider>
       <div className={showBottomNav ? 'pb-[calc(68px+env(safe-area-inset-bottom))]' : ''}>
+        {offline && <p role="status" className="sticky top-0 z-50 bg-tonal px-4 py-2 text-center text-sm text-on-tonal">You’re offline. Previously opened reading is still available; sync and new books need a connection.</p>}
         {screen}
       </div>
       {showBottomNav && <BottomNav />}

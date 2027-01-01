@@ -1,11 +1,7 @@
-<<<<<<< HEAD
-import { ArrowRight, Bookmark, BookOpen, LibraryBig, Quote, Search, Settings as Gear, Share2, Sparkles } from 'lucide-react';
-import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-=======
-import { ArrowRight, Expand, LibraryBig, Minimize, Quote, Share2, Settings as Gear } from 'lucide-react';
-import { useEffect, useState } from 'react';
->>>>>>> d8a93713e1d7ccb651b91479f74bc76d71e7153a
+import { ArrowRight, Expand, LibraryBig, Minimize, Quote, Search, Settings as Gear, Share2 } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { BookGrid } from '../components/BookGrid.tsx';
+import { LibraryBrowse } from './Library.tsx';
 import { CommunityFeed } from '../components/Community.tsx';
 import { PlansTab } from '../components/PlansTab.tsx';
 import { ShareSheet } from '../components/ShareSheet.tsx';
@@ -16,7 +12,7 @@ import { VERSE_OF_DAY } from '../data/verseOfDay.ts';
 import { greeting, pickForDay, tidyVerse } from '../lib/daily.ts';
 import { usePrefs } from '../lib/prefs.ts';
 import { defaultSiteIcon, useSiteIcon } from '../lib/siteIcon.ts';
-import { link, readPath } from '../lib/router.ts';
+import { link, navigate, readPath } from '../lib/router.ts';
 
 function FullscreenButton() {
   const [fullscreen, setFullscreen] = useState(false);
@@ -63,11 +59,8 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
   const prefs = usePrefs();
   const siteIcon = useSiteIcon();
   const [sharing, setSharing] = useState(false);
-<<<<<<< HEAD
   const [question, setQuestion] = useState('');
   const questionRef = useRef<HTMLTextAreaElement>(null);
-=======
->>>>>>> d8a93713e1d7ccb651b91479f74bc76d71e7153a
   const [now] = useState(() => new Date());
   const verse = pickForDay(VERSE_OF_DAY, now);
   const reference = `${refName(verse.book)} ${verse.chapter}:${verse.verse}`;
@@ -101,7 +94,6 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
         <aside className="pt-6 lg:sticky lg:top-0 lg:self-start lg:pt-12">
           <h1 className="text-[1.9rem] font-semibold leading-tight tracking-tight sm:text-4xl">{greeting(now, prefs.name)}</h1>
 
-<<<<<<< HEAD
           <section className="mt-5 rounded-[24px] bg-card p-4 sm:p-5" aria-labelledby="ask-home-heading">
             <h2 id="ask-home-heading" className="text-base font-semibold">Ask My Bible</h2>
             <form
@@ -135,8 +127,6 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
             </form>
           </section>
 
-=======
->>>>>>> d8a93713e1d7ccb651b91479f74bc76d71e7153a
           <figure className="relative mt-5 overflow-hidden rounded-[32px] bg-gradient-to-br from-tonal via-card to-card p-7 shadow-sm ring-1 ring-line sm:p-9">
             <Quote aria-hidden size={92} strokeWidth={1.5} className="pointer-events-none absolute -right-2 -top-2 rotate-180 text-accent opacity-[0.13]" />
             <p className="relative text-xs font-semibold uppercase tracking-[0.2em] text-accent">Verse of the day</p>
@@ -165,6 +155,7 @@ export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
         </aside>
 
         <main className="pt-8 lg:pt-12">
+          {tab === 'read' && <LibraryBrowse />}
           {tab === 'community' ? (
             <CommunityFeed />
           ) : tab === 'plans' ? (

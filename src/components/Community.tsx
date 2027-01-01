@@ -12,6 +12,7 @@ import {
   likePost,
   listPosts,
   onFeedChange,
+  reportPost,
   savePost,
   setFollowed,
   useCommunityAvailable,
@@ -281,11 +282,16 @@ async function sharePostLink(post: Post) {
 
 /** One post: who shared it, the verse as a picture, then like, comment, share and save, and their words. */
 export function PostCard({ post, onDelete, linked = true, onComment }: { post: Post; onDelete?: () => void; linked?: boolean; onComment?: () => void }) {
+  const account = useAccount();
   const [likes, setLikes] = useState({ count: post.likes ?? 0, liked: Boolean(post.liked) });
   const [saved, setSaved] = useState(Boolean(post.saved));
   const [burst, setBurst] = useState(0);
   const [copied, setCopied] = useState(false);
-  const [menu, setMenu] = useState<'' | 'open' | 'confirm'>('');
+  const [menu, setMenu] = useState<'' | 'open' | 'confirm' | 'report' | 'signin'>('');
+  const [reportReason, setReportReason] = useState<'spam' | 'harassment' | 'inappropriate' | 'other'>('spam');
+  const [reportDetails, setReportDetails] = useState('');
+  const [reportError, setReportError] = useState('');
+  const [reportSent, setReportSent] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const busy = useRef(false);
   useEffect(() => setLikes({ count: post.likes ?? 0, liked: Boolean(post.liked) }), [post.likes, post.liked]);
@@ -317,6 +323,20 @@ export function PostCard({ post, onDelete, linked = true, onComment }: { post: P
   const doubleTap = () => {
     setBurst((b) => b + 1);
     void setLike(true);
+  };
+  const sendReport = async () => {
+    if (!account.user) {
+      setMenu('signin');
+      return;
+    }
+    setReportError('');
+    try {
+      await reportPost(post.id, reportReason, reportDetails);
+      setReportSent(true);
+      setMenu('');
+    } catch (reason) {
+      setReportError((reason as Error).message || 'Could not send the report. Try again.');
+    }
   };
 
   const chapterPost = !post.verses?.length;
@@ -359,7 +379,7 @@ export function PostCard({ post, onDelete, linked = true, onComment }: { post: P
           </p>
         </div>
         {!post.mine && post.author && <FollowButton id={post.author} initial={post.followed} compact />}
-        {onDelete && (
+        {(onDelete || !post.mine) && (
           <div className="relative">
             <button onClick={() => setMenu(menu ? '' : 'open')} aria-label="More" aria-expanded={Boolean(menu)} className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-tonal">
               <MoreHorizontal size={19} />
@@ -367,10 +387,11 @@ export function PostCard({ post, onDelete, linked = true, onComment }: { post: P
             {menu && (
               <div className="absolute right-0 top-10 z-10 w-56 rounded-2xl bg-page p-2 shadow-lg ring-1 ring-line">
                 {menu === 'open' ? (
-                  <button onClick={() => setMenu('confirm')} className="flex h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-sm hover:bg-tonal">
-                    <Trash2 size={16} /> Remove post
-                  </button>
-                ) : (
+                  <div>
+                    {onDelete && <button onClick={() => setMenu('confirm')} className="flex h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-sm hover:bg-tonal"><Trash2 size={16} /> Remove post</button>}
+                    {!post.mine && <button onClick={() => setMenu('report')} className="flex h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-sm hover:bg-tonal">Report post</button>}
+                  </div>
+                ) : menu === 'confirm' ? (
                   <div className="p-1">
                     <p className="mb-2 text-sm">Remove this post for everyone?</p>
                     <div className="flex gap-1">
@@ -382,12 +403,31 @@ export function PostCard({ post, onDelete, linked = true, onComment }: { post: P
                       </button>
                     </div>
                   </div>
+                ) : menu === 'signin' ? (
+                  <div className="p-2 text-sm">
+                    <p>Sign in to report a post.</p>
+                    <a href={link(`/signin?return=${encodeURIComponent(location.pathname)}`)} className="mt-2 inline-block font-semibold text-accent">Sign in</a>
+                  </div>
+                ) : (
+                  <div className="space-y-2 p-2">
+                    <label className="block text-xs font-medium">Reason
+                      <select value={reportReason} onChange={(event) => setReportReason(event.target.value as typeof reportReason)} className="mt-1 h-10 w-full rounded-xl bg-card px-2 text-sm">
+                        <option value="spam">Spam</option><option value="harassment">Harassment</option><option value="inappropriate">Inappropriate content</option><option value="other">Other</option>
+                      </select>
+                    </label>
+                    <label className="block text-xs font-medium">Details (optional)
+                      <textarea value={reportDetails} onChange={(event) => setReportDetails(event.target.value)} maxLength={300} rows={2} className="mt-1 w-full rounded-xl bg-card p-2 text-sm" />
+                    </label>
+                    {reportError && <p role="alert" className="text-xs text-[#b3261e]">{reportError}</p>}
+                    <div className="flex gap-2"><button onClick={() => setMenu('')} className="h-9 flex-1 rounded-full text-sm">Cancel</button><button onClick={() => void sendReport()} className="h-9 flex-1 rounded-full bg-accent text-sm font-semibold text-on-accent">Send report</button></div>
+                  </div>
                 )}
               </div>
             )}
           </div>
         )}
       </header>
+      {reportSent && <p role="status" className="px-4 text-sm text-accent">Report sent for admin review.</p>}
 
       {textOnly ? (
         <p onDoubleClick={doubleTap} className="whitespace-pre-line px-4 pb-1 text-[17px] leading-relaxed">
